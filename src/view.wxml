@@ -359,7 +359,7 @@
               <view class="name">单机演示版</view>
               <view class="explain">点「我们」里的头像，就能轮流选菜、收藏和写评价。</view>
               <view class="explain">本页用虚构人物和示例记录演示点菜。刷新后还原，两个手机之间不会同步。配图来自内置插画，请勿填写真实个人信息。</view>
-              <view class="explain">选两道内置菜，点「选好了」，可以生成一张菜单卡。它只包含预设菜品和午餐或晚餐的标记。</view>
+              <view class="explain">选两道未改过的内置菜，点「选好了」生成菜单卡。可选的二维码只通往公开体验页，不会同步点菜记录。</view>
               <view class="explain">在「饭桌」点「吃完了」后才会计入次数，接着可以给菜品打星、写评价。厨房与菜品插画由 AI 生成。</view>
               <view class="primary center" bindtap="tap" data-act="close" >知道啦</view>
           </view>

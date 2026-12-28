@@ -80,7 +80,7 @@ test('菜名、口味或配图被修改后不能导出菜单卡', () => {
   }
 })
 
-test('午餐和晚餐卡的页脚都只写「幸福时刻」', async () => {
+test('默认的午餐和晚餐卡页脚都只写「幸福时刻」', async () => {
   const footer = []
   const pen = new Proxy({
     fillText(text, x, y) {
@@ -100,6 +100,46 @@ test('午餐和晚餐卡的页脚都只写「幸福时刻」', async () => {
     await showCard(['17','1'], slot)
     assert.deepEqual(footer, [['幸福时刻', 540]])
   }
+})
+
+test('体验码随开关显示，预览与下载始终一致，再次制图默认关闭', async () => {
+  const shareQR=JSON.parse(read('docs/index.html').match(/const shareQR=(\[.*\])/)[1])
+  const dots=shareQR.join('').replaceAll('0','').length
+  assert.ok(dots>0)
+  const el={}
+  const {showCard}=kitchen({
+    assets:{},shareQR,
+    Image:class {async decode() {}},
+    document:{
+      getElementById(id){
+        return el[id]??={addEventListener(type,handler){this[type]=handler},showModal(){},removeAttribute(key){delete this[key]}}
+      },
+      createElement(){
+        let dark=0
+        const pen=new Proxy({fillRect(){dark++}},{get:(obj,key)=>obj[key]??(()=>{})})
+        return {getContext:()=>pen,toDataURL:()=>String(dark)}
+      }
+    }
+  })
+  const toggle=el['include-qr']
+  function verify(on){
+    assert.equal(toggle.checked,on)
+    assert.equal(el.preview.src,String(on?dots:0))
+    assert.equal(el.save.href,el.preview.src)
+    assert.equal(el.save.download,on?'menu-for-two-qr.png':'menu-for-two.png')
+  }
+  await showCard(['17','1'],1)
+  verify(false)
+  for(const value of [true,false,true]){
+    toggle.checked=value
+    toggle.onchange()
+    verify(value)
+  }
+  el.postcard.close()
+  assert.equal(el.save.href,undefined)
+  assert.equal(el.preview.src,undefined)
+  await showCard(['1','17'],0)
+  verify(false)
 })
 
 test('单文件网页禁止联网，不引入远程资源或文件选择器', () => {

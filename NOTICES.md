@@ -8,6 +8,8 @@
 
 ## 第三方组件
 
+构建脚本使用 [qrcode](https://github.com/soldair/node-qrcode)（MIT 许可）生成公开体验网址的二维码。网页仅嵌入生成的点阵。
+
 Vue 运行时采用 MIT 许可。界面使用的 Lucide 图标及其中源自 Feather 的图标适用各自的 ISC 或 MIT 许可。以下原始声明还保留在 [页面模板](src/frame.html) 和生成的单文件网页中。
 
 ```text

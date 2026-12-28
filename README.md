@@ -22,13 +22,19 @@
 
 ## 把今晚的菜单发给饭搭子
 
-选好两道未修改的内置菜品，点 **选好了 → 生成双人菜单卡 → 保存图片**。随机推荐页也能直接生成。下图是保存到手机里的成品，昵称、备注和评价都不会写进图片。
+选好两道未修改的内置菜品，点 **选好了 → 生成双人菜单卡**。也可以从「帮我选」的推荐页直接生成。
+
+- **发小红书**　每次打开预览，「带体验二维码」默认关闭。直接点「保存图片」，卡片底部只保留「幸福时刻」和两颗爱心。
+- **请好友试试**　打开「带体验二维码」再保存。好友长按识别图中二维码，就能打开[公开体验页](https://michael-cqu.github.io/dinner-for-two/)，自己挑两道菜。
 
 <p align="center">
-  <a href="preview/card.png"><img src="preview/card.png" width="344" alt="双人菜单卡成品，豆豉鲮鱼油麦菜配番茄炒蛋"></a>
+  <a href="preview/card.png"><img src="preview/card.png" width="45%" alt="无二维码的菜单卡，豆豉鲮鱼油麦菜配番茄炒蛋，落款幸福时刻"></a>
+  <a href="preview/card-qr.png"><img src="preview/card-qr.png" width="45%" alt="同一份菜单，带公开体验页二维码"></a>
   <br>
-  <sub>1080 × 1440 像素 · PNG · 点图查看原图</sub>
+  <sub>左图无二维码，右图带体验二维码 · 1080 × 1440 像素 · PNG · 点图查看原图</sub>
 </p>
+
+两张图都不含昵称、备注或评价。二维码只包含公开网址，扫码不会同步你的菜单。
 
 ## 饭后记一笔
 
@@ -77,7 +83,7 @@ npm test
 
 1. Fork 仓库，按需修改并重新构建，提交源码和最新的 `docs/index.html`。请勿提交私人资料、密钥或真实照片。
 2. 打开 **Settings → Pages**，选择 **Deploy from a branch → main → /docs → Save**。
-3. 部署成功后，在手机上打开设置页显示的网址。把副本中 README 和指南的体验、下载链接换成自己的地址。
+3. 部署成功后，在手机上打开设置页显示的网址。把 [build.cjs](build.cjs) 中的 `demoURL` 换成这个网址，重新构建并提交，菜单卡的二维码就会指向你的副本。记得同步更新文档链接和带码示例图。
 
 参考 [GitHub Pages 发布说明](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)。如果想让不同设备同步菜单，请继续阅读[多人同步开发指南](MULTIPLAYER.md)。
 

@@ -32,9 +32,14 @@ for(const file of files){
   if(!/^[a-z0-9]+\.(jpg|png)$/.test(file))throw Error('Unexpected asset')
   assets['/img/'+file]='data:image/'+(file.endsWith('.png')?'png':'jpeg')+';base64,'+fs.readFileSync('src/img/'+file).toString('base64')
 }
+// 固定公开入口，在构建时编码。页面离线制图，永远不读取当前地址、参数或用户输入。
+const demoURL='https://michael-cqu.github.io/dinner-for-two/'
+const qr=require('qrcode').create(demoURL,{errorCorrectionLevel:'Q'}).modules
+const shareQR=Array.from({length:qr.size},(_,y)=>qr.data.slice(y*qr.size,(y+1)*qr.size).join(''))
 const script=[
   '(()=>{',
   'const assets='+JSON.stringify(assets),
+  'const shareQR='+JSON.stringify(shareQR),
   read('src/menu.js'),
   read('src/app.js'),
   read('src/card.js'),

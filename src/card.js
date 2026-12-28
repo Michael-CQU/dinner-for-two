@@ -1,4 +1,4 @@
-// 只渲染内置插画和固定文案。手动输入的文字、记录及昵称不参与制图。
+// 只使用内置菜品、固定文案和可选的公开体验码。手动输入的文字、记录及昵称不参与制图。
 const original = new Map(M.sample().menu.map(d=>[d.id,d]))
 function canMakeCard(ids,lookup){
   return ids.length===2 && ids.every(id=>{
@@ -7,10 +7,15 @@ function canMakeCard(ids,lookup){
   })
 }
 const dialog=document.getElementById('postcard')
+const includeQR=document.getElementById('include-qr')
+const cardImage=document.getElementById('preview')
+const saveCard=document.getElementById('save')
 document.getElementById('dismiss').onclick=()=>dialog.close()
 dialog.addEventListener('close',()=>{
-  document.getElementById('preview').removeAttribute('src')
-  document.getElementById('save').removeAttribute('href')
+  includeQR.onchange=null
+  includeQR.checked=false
+  cardImage.removeAttribute('src')
+  saveCard.removeAttribute('href')
 })
 async function showCard(ids,slot){
   const dishes=ids.map(id=>original.get(id))
@@ -20,6 +25,20 @@ async function showCard(ids,slot){
     await image.decode()
     return image
   }))
+  function updateCard(){
+    const withQR=includeQR.checked
+    const url=drawCard(dishes,pictures,slot,withQR)
+    cardImage.src=url
+    saveCard.href=url
+    saveCard.download=withQR?'menu-for-two-qr.png':'menu-for-two.png'
+    document.getElementById('qr-hint').textContent=withQR?'好友长按识别，打开公开体验页':'纯净版，适合发小红书'
+  }
+  includeQR.checked=false
+  includeQR.onchange=updateCard
+  updateCard()
+  dialog.showModal()
+}
+function drawCard(dishes,pictures,slot,withQR){
   const c=document.createElement('canvas')
   c.width=1080
   c.height=1440
@@ -62,34 +81,48 @@ async function showCard(ids,slot){
   star(146,272,43,gold)
   star(931,306,36,orange)
   star(962,243,18,gold)
+  const height=withQR?308:358
+  const side=height-42
   dishes.forEach((d,i)=>{
-    const y=394+390*i
+    const y=withQR?375+330*i:394+390*i
     const col=i?green:orange
-    rect(100,y,880,358,44,i?'#e8efd9':'#ffe8c5')
-    const x=i?624:120,tx=i?161:507
+    rect(100,y,880,height,44,i?'#e8efd9':'#ffe8c5')
+    const x=i?940-side:120,tx=i?161:191+side
+    const mid=y+height/2
     g.save()
     g.beginPath()
-    g.roundRect(x,y+21,316,316,32)
+    g.roundRect(x,y+21,side,side,32)
     g.clip()
-    g.drawImage(pictures[i],x,y+21,316,316)
+    g.drawImage(pictures[i],x,y+21,side,side)
     g.restore()
-    rect(tx,y+59,142,57,29,col)
-    text('0'+(i+1)+'  /  '+M.categories[d.category],tx+71,y+99,28,'white',700,'center',115)
-    text(d.name,tx,y+211,66,dark,800,'left',420)
-    text(d.taste+(d.time?'   ·   '+d.time+' 分钟':''),tx,y+281,36,col,600,'left',420)
+    rect(tx,mid-120,142,57,29,col)
+    text('0'+(i+1)+'  /  '+M.categories[d.category],tx+71,mid-80,28,'white',700,'center',115)
+    text(d.name,tx,mid+32,66,dark,800,'left',420)
+    text(d.taste+(d.time?'   ·   '+d.time+' 分钟':''),tx,mid+102,36,col,600,'left',420)
   })
-  for(let x=113;x<970;x+=32)rect(x,1194,16,4,2,'#dfc7a2')
-  text('幸福时刻',540,1306,62,dark,800,'center')
-  for(const x of [357,723]){
+  for(let x=113;x<970;x+=32)rect(x,withQR?1042:1194,16,4,2,'#dfc7a2')
+  const cx=withQR?382:540,cy=withQR?1188:1306
+  text('幸福时刻',cx,cy,62,dark,800,'center')
+  for(const x of [cx-183,cx+183]){
     g.fillStyle='#e45a3f'
     g.beginPath()
-    g.moveTo(x,1299)
-    g.bezierCurveTo(x-39,1273,x-12,1256,x,1272)
-    g.bezierCurveTo(x+12,1256,x+39,1273,x,1299)
+    g.moveTo(x,cy-7)
+    g.bezierCurveTo(x-39,cy-33,x-12,cy-50,x,cy-34)
+    g.bezierCurveTo(x+12,cy-50,x+39,cy-33,x,cy-7)
     g.fill()
   }
-  const url=c.toDataURL('image/png')
-  document.getElementById('preview').src=url
-  document.getElementById('save').href=url
-  dialog.showModal()
+  if(withQR){
+    text('长按识别，体验两人小灶',cx,1271,36,'#81583b',600,'center')
+    // 每个模块用整数像素绘制，四周留出至少四个模块的白边。
+    const unit=Math.floor(288/(shareQR.length+8))
+    const half=Math.floor(shareQR.length*unit/2)
+    rect(674,1066,292,292,22,'#fff')
+    g.fillStyle='#21170f'
+    shareQR.forEach((row,y)=>{
+      for(let x=0;x<row.length;x++){
+        if(row[x]==='1')g.fillRect(820-half+x*unit,1212-half+y*unit,unit,unit)
+      }
+    })
+  }
+  return c.toDataURL('image/png')
 }
