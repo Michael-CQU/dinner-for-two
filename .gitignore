@@ -146,3 +146,7 @@
 !preview/together.jpg
 !tests/
 !tests/demo.test.cjs
+
+!.github/
+!.github/workflows/
+!.github/workflows/backup.yml

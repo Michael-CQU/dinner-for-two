@@ -89,6 +89,12 @@ npm test
 
 </details>
 
+## 代码镜像
+
+[GitHub 主仓库](https://github.com/Michael-CQU/dinner-for-two) · [Gitee 公开镜像](https://gitee.com/Michael-CQU/dinner-for-two)
+
+请在 GitHub 提交改动。合入 `main` 后，[备份任务](.github/workflows/backup.yml)会复制主分支和标签，每天也会自动核对一次。遇到分叉时会停止覆盖并报告错误。Fork 后这项任务默认跳过，不影响独立部署。
+
 ## 隐私与许可
 
 - **数据**　单机版不访问相册，不上传点菜或评价记录。在线访问时，GitHub Pages 会按其[官方说明](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages)记录访问者 IP。公开反馈请使用示例资料并遮住个人信息。

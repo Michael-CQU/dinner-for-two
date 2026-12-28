@@ -1,0 +1,67 @@
+name: Back up dinner-for-two
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: '27 20 * * *'
+
+permissions: {}
+concurrency:
+  group: dinner-for-two-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    if: github.repository == 'Michael-CQU/dinner-for-two' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    environment:
+      name: backup
+      deployment: false
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [GITLAB, GITEE]
+    steps:
+      - name: Fetch public main and tags without running project code
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --bare -q -b main .
+          git fetch --quiet --no-tags https://github.com/Michael-CQU/dinner-for-two.git \
+            refs/heads/main:refs/heads/main 'refs/tags/*:refs/tags/*'
+          git fsck --no-dangling --no-progress
+      - name: Fast-forward and verify
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+          DEPLOY_KEY: ${{ secrets[format('SYNC_{0}_KEY', matrix.target)] }}
+          GITLAB_PATH: ${{ secrets.SYNC_GITLAB_PATH }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test -n "$DEPLOY_KEY"
+          work="$(mktemp -d /dev/shm/dinner.XXXXXXXX)"
+          trap 'rm -rf "$work"' EXIT
+          printf '%s\n' "$DEPLOY_KEY" > "$work/key"
+          unset DEPLOY_KEY
+          case "$TARGET" in
+            GITLAB)
+              [[ "$GITLAB_PATH" =~ ^[a-zA-Z0-9._/-]+/dinner-for-two$ ]]
+              remote="git@gitlab.com:$GITLAB_PATH.git"
+              echo 'gitlab.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAfuCHKVTjquxvt6CM6tdG4SLp1Btn/nOeHHE5UOzRdf' > "$work/hosts"
+              ;;
+            GITEE)
+              remote='git@gitee.com:Michael-CQU/dinner-for-two.git'
+              echo 'gitee.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEKxHSJ7084RmkJ4YdEi5tngynE8aZe2uEoVVsB/OvYN' > "$work/hosts"
+              ;;
+            *) exit 1 ;;
+          esac
+          unset GITLAB_PATH
+          export GIT_SSH_COMMAND="ssh -F /dev/null -i $work/key -o BatchMode=yes -o IdentitiesOnly=yes -o IdentityAgent=none -o ConnectTimeout=20 -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$work/hosts -o GlobalKnownHostsFile=/dev/null -o HostKeyAlgorithms=ssh-ed25519"
+          # Deliberately avoid force pushes, branch deletions, and tag overwrites.
+          git push "$remote" refs/heads/main:refs/heads/main 'refs/tags/*:refs/tags/*'
+          actual="$(git ls-remote --exit-code "$remote" refs/heads/main | cut -f1)"
+          test "$actual" = "$(git rev-parse refs/heads/main)"
+          echo "Verified $TARGET main at $actual"
