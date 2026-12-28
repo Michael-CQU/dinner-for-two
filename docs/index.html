@@ -903,8 +903,15 @@ async function showCard(ids,slot){
     text(d.taste+(d.time?'   ·   '+d.time+' 分钟':''),tx,y+281,36,col,600,'left',420)
   })
   for(let x=113;x<970;x+=32)rect(x,1194,16,4,2,'#dfc7a2')
-  text('再加一道，你会选什么？',540,1282,53,dark,800,'center')
-  text('双 人 菜 单    /    A I  插 画',540,1336,25,'#956c4f',600,'center')
+  text('幸福时刻',540,1306,62,dark,800,'center')
+  for(const x of [357,723]){
+    g.fillStyle='#e45a3f'
+    g.beginPath()
+    g.moveTo(x,1299)
+    g.bezierCurveTo(x-39,1273,x-12,1256,x,1272)
+    g.bezierCurveTo(x+12,1256,x+39,1273,x,1299)
+    g.fill()
+  }
   const url=c.toDataURL('image/png')
   document.getElementById('preview').src=url
   document.getElementById('save').href=url

@@ -6,17 +6,18 @@ const vm = require('node:vm')
 const file = p => resolve(__dirname, '..', p)
 const read = p => readFileSync(file(p), 'utf8')
 
-function kitchen() {
+function kitchen(browser = {}) {
   const code = ['menu', 'app', 'card'].map(name => read('src/' + name + '.js')).join('\n')
-  const { M, page, canMakeCard } = vm.runInNewContext(code + '\n;({M,page,canMakeCard})', {
+  const { M, page, canMakeCard, showCard } = vm.runInNewContext(code + '\n;({M,page,canMakeCard,showCard})', {
     document: { getElementById: () => ({addEventListener() {}}) },
-    platform: { layout: () => ({}) }
+    platform: { layout: () => ({}) },
+    ...browser
   })
   page.setData = patch => Object.assign(page.data, patch)
   page.say = () => {}
   page.onLoad()
   const tap = (act, v) => page.tap({currentTarget:{dataset:{act,v}}})
-  return { M, page, canMakeCard, tap }
+  return { M, page, canMakeCard, showCard, tap }
 }
 
 test('内置菜单和插画一一对应，随机推荐避开零食和饮料', () => {
@@ -76,6 +77,28 @@ test('菜名、口味或配图被修改后不能导出菜单卡', () => {
   for (const key of ['name','taste','photo']) {
     const edited = {...page.map,'1':{...page.map['1'], [key]:'custom'}}
     assert.equal(canMakeCard(ids, edited),false)
+  }
+})
+
+test('午餐和晚餐卡的页脚都只写「幸福时刻」', async () => {
+  const footer = []
+  const pen = new Proxy({
+    fillText(text, x, y) {
+      if (y > 1194) footer.push([text, x])
+    }
+  }, {get: (obj, key) => obj[key] ?? (() => {})})
+  const {showCard} = kitchen({
+    assets: {},
+    Image: class {async decode() {}},
+    document: {
+      getElementById: () => ({addEventListener() {}, showModal() {}}),
+      createElement: () => ({getContext: () => pen, toDataURL: () => ''})
+    }
+  })
+  for (const slot of [0, 1]) {
+    footer.length = 0
+    await showCard(['17','1'], slot)
+    assert.deepEqual(footer, [['幸福时刻', 540]])
   }
 })
 
