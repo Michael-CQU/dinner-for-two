@@ -1,0 +1,106 @@
+<!doctype html><html lang="zh-CN" class="published"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<link rel="icon" href="data:,">
+<title>两人小灶 · 这顿吃什么</title>
+<style>
+/*STYLE*/
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;scrollbar-width:none}
+*::-webkit-scrollbar{display:none}
+html,body{margin:0;overflow:hidden;width:100%;height:100%;overscroll-behavior:none}
+body{background:radial-gradient(circle,#eadbc7 1px,transparent 1.2px) center/24px 24px,#f8f1e5;display:flex;align-items:center;justify-content:center}
+#device{--phone-height:851px;width:394px;height:var(--phone-height);overflow:hidden;border-radius:42px;background:white;box-shadow:0 0 0 6px #fffdfa,0 0 0 7px #ebdfce,0 25px 66px #64380624;transform:scale(var(--zoom));flex-shrink:0;position:relative;--r:.52533px}
+.profile.feed{overflow-y:auto}#app,.app{height:100%;width:100%;overflow:hidden}
+[data-scroll]{overflow:auto;overscroll-behavior:contain}
+img{pointer-events:none;user-select:none}
+img[data-act="zoom"]{pointer-events:auto}
+img[mode="aspectFill"]{object-fit:cover}
+img[mode="aspectFit"]{object-fit:contain}
+[role="button"]{cursor:pointer;user-select:none;outline-color:#ffc440}
+[role="button"]:active{opacity:1}
+[role="button"]:active:not(.shade):not(.dish):not(.cart-bar){filter:brightness(.96)}
+input,textarea{outline:none;border:0;background:transparent;padding:0;resize:none;user-select:text}
+input::placeholder,textarea::placeholder{color:#b19f91}
+.bottom{padding-bottom:calc(36*var(--r))}
+@media(min-width:541px){.sheet:not(.recipe-sheet){max-height:calc(var(--phone-height) * .82)}.sheet-body{max-height:calc(var(--phone-height) * .82 - 138 * var(--r) - env(safe-area-inset-bottom))}.lightbox .zoom-pic{height:85%}}
+@media(max-width:540px){#device{width:100%;height:100%;border-radius:0;box-shadow:none}.homebar{display:none}.bottom{padding-bottom:max(env(safe-area-inset-bottom),calc(13 * var(--r)))}}
+@media(max-aspect-ratio: 4/5) and (min-width:541px){#device{transform:scale(var(--zoom))}}
+@media(max-height:720px) and (max-width:540px){.status{height:calc(43*var(--r))}.cap{top:calc(53 * var(--r))}}
+.published #device{height:min(851px,100dvh)}
+@media(max-width:540px){
+  .published #device {height:100dvh}
+  .published input,.published textarea{font-size:16px}
+  .published .bottom {padding-bottom:max(env(safe-area-inset-bottom),calc(18*var(--r)))}
+}
+/*POSTER_CSS*/
+</style></head><body><div id="device"><div id="app"></div>
+</div>
+/*DIALOG*/
+<!--
+The MIT License (MIT)
+
+Copyright (c) 2018-present, Yuxi (Evan) You
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+ISC License
+
+Copyright (c) 2026 Lucide Icons and Contributors
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+==-
+
+The following Lucide icons are derived from the Feather project:
+
+airplay, alert-circle, alert-octagon, alert-triangle, aperture, arrow-down-circle, arrow-down-left, arrow-down-right, arrow-down, arrow-left-circle, arrow-left, arrow-right-circle, arrow-right, arrow-up-circle, arrow-up-left, arrow-up-right, arrow-up, at-sign, calendar, cast, check, chevron-down, chevron-left, chevron-right, chevron-up, chevrons-down, chevrons-left, chevrons-right, chevrons-up, circle, clipboard, clock, code, columns, command, compass, corner-down-left, corner-down-right, corner-left-down, corner-left-up, corner-right-down, corner-right-up, corner-up-left, corner-up-right, crosshair, database, divide-circle, divide-square, dollar-sign, download, external-link, feather, frown, hash, headphones, help-circle, info, italic, key, layout, life-buoy, link-2, link, loader, lock, log-in, log-out, maximize, meh, minimize, minimize-2, minus-circle, minus-square, minus, monitor, moon, more-horizontal, more-vertical, move, music, navigation-2, navigation, octagon, pause-circle, percent, plus-circle, plus-square, plus, power, radio, rss, search, server, share, shopping-bag, sidebar, smartphone, smile, square, table-2, tablet, target, terminal, trash-2, trash, triangle, tv, type, upload, x-circle, x-octagon, x-square, x, zoom-in, zoom-out
+
+The MIT License (MIT) (for the icons listed above)
+
+Copyright (c) 2013-present Cole Bemis
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+-->
+<script>/*VUE*/</script><script>/*SCRIPT*/</script></body></html>

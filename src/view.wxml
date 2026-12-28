@@ -1,0 +1,378 @@
+<view class="app {{short?'compact':''}}" wx:if="{{loaded}}">
+  <view wx:if="{{tab==0}}" class="menu-page column fill">
+    <view class="hero" style="padding-top:{{topHeight}}px">
+      <image class="hero-art" src="/img/cover.jpg" mode="scaleToFill"/>
+      <view class="headline">
+        <view class="brand">两人小灶<image class="shine" src="/img/shine.png"/></view>
+        <view class="tagline">单机演示 · 刷新重置</view>
+        <view class="book-btn row" data-act="open" data-v="manage" bindtap="tap"><image class="small" src="/img/book.png"/> 菜谱管理<image class="tiny" src="/img/next.png"/></view>
+      </view>
+    </view>
+    <view class="surface column fill">
+      <view class="toolbar row" wx:if="{{!search}}">
+        <view class="date-btn row" bindtap="tap" data-act="open" data-v="day"><image class="icon" src="/img/calendar.png"/>{{dateLabel}}<image class="small" src="/img/down.png"/></view>
+        <view class="segment row">
+          <view wx:for="{{slots}}" wx:key="*this" class="slot row {{slot==index?'slot-on':''}}" data-act="slot" data-v="{{index}}" bindtap="tap">
+            <image class="meal-ico" src="/img/{{index?'moonlit':'sunny'}}.png"/>{{item}}
+          </view>
+        </view>
+        <view class="search-btn center" bindtap="tap" data-act="search" aria-label="搜索菜品"><image class="search-ico" src="/img/search.png"/></view>
+      </view>
+      <view wx:else class="toolbar row">
+        <view class="search-field row fill"><image class="ico" src="/img/search.png"/><input class="fill" placeholder="搜索菜名、口味或分类" value="{{query}}" autocomplete="off" data-field="query" bindinput="onInput" focus="{{true}}"/></view>
+        <view class="cancel" data-act="search" bindtap="tap">取消</view>
+      </view>
+      <view class="menu-body fill">
+        <view class="rail-pane column">
+          <scroll-view class="rail fill" scroll-y="{{true}}" show-scrollbar="{{false}}" aria-label="菜品分类">
+            <view class="rail-items">
+              <view class="cat {{cat==index && !search?'active':''}}" wx:for="{{categories}}" wx:key="*this" bindtap="tap" data-act="cat" data-v="{{index}}">
+                <image class="cat-ico" src="/img/cat{{index}}.png"/><text>{{item}}</text>
+              </view>
+            </view>
+          </scroll-view>
+          <view class="rail-tip center"><image class="tiny" src="/img/down.png"/>滑动分类</view>
+        </view>
+        <view class="column fill">
+          <view class="list-title row">
+            <text>{{categoryLabel}}</text><text class="badge">{{list.length}}</text>
+            <view class="fill"></view>
+            <view class="tiny-action row" data-act="open" data-v="sort" bindtap="tap">{{sorts[sort]}}<image class="small" src="/img/down.png"/></view>
+          </view>
+          <scroll-view class="food-scroll fill" scroll-y="{{true}}" scroll-top="{{jump}}" show-scrollbar="{{false}}">
+            <view wx:for="{{list}}" wx:key="id" class="dish row" data-act="detail" data-v="{{item.id}}" bindtap="tap">
+              <image mode="aspectFill" class="food-art {{item.chosen?'food-on':''}}" src="{{item.pic}}"/>
+              <view class="dish-copy fill">
+                <view class="dish-name ellipsis">{{item.name}}</view>
+                <view class="dish-desc row" wx:if="{{item.time || item.taste || item.category==8 || item.category==9}}">
+                  <block wx:if="{{item.time}}"><image class="mini" src="/img/clock.png"/>{{item.time}}分钟</block>
+                  <text wx:elif="{{item.category==8 || item.category==9}}">即享</text>
+                  <text wx:if="{{(item.time || item.category==8 || item.category==9) && item.taste}}" class="mid-dot">·</text>
+                  <text class="ellipsis">{{item.taste}}</text>
+                </view>
+                <view class="dish-score row"><image class="star" src="/img/star.png"/><text class="points">{{item.score||'暂无'}}</text><text class="thin-line"></text><text>吃过 {{item.count}} 次</text></view>
+              </view>
+              <view class="fav center" catchtap="tap" data-act="like" data-v="{{item.id}}" aria-label="收藏{{item.name}}">
+                <image class="icon {{item.liked?'pop':''}}" src="/img/{{item.liked?'hearted':'heart'}}.png"/>
+              </view>
+              <view class="add-hit center" catchtap="tap" data-act="toggle" data-v="{{item.id}}" aria-label="选择{{item.name}}">
+                <view class="add center {{item.chosen?'chosen':''}}"><image class="add-ico" src="/img/{{item.chosen?'check':'plus'}}.png"/></view>
+              </view>
+            </view>
+            <view wx:if="{{!list.length}}"><view class="empty"><image class="empty-img" src="/img/mascot.png"/><view class="em-title">{{search?'没有找到这道菜':cat==1?'还没有收藏':'这里还没有菜'}}</view><view class="hint">{{cat==1?'点菜名旁的爱心就能收藏啦':'试试其他分类吧'}}</view></view></view>
+            <view class="spacer"></view>
+          </scroll-view>
+        </view>
+        <view class="cart-bar row" data-act="basket" bindtap="tap">
+          <view class="mascot-wrap"><image class="mascot {{cartSize?'pop':''}}" src="/img/{{cartSize?'happy':'mascot'}}.png"/><text wx:if="{{cartSize}}" class="bubble">{{cartSize}}</text></view>
+          <view class="fill cart-desc row" wx:if="{{cartSize}}">{{meal.done?'已吃过':'已选'}}<text class="amount">{{cartSize}}</text>道菜<image class="small" src="/img/up.png"/></view>
+          <view class="fill cart-desc" wx:else>{{meal.key?'这顿还没选菜':'还没选菜哦'}}</view>
+          <view class="cart-button row" wx:if="{{cartSize || meal.key}}">{{meal.done?'查看饭桌':meal.key?'修改菜单':'选好了'}}<image class="small" src="/img/next.png"/></view>
+          <view class="cart-button row" wx:else><image class="ico" src="/img/dice.png"/>帮我选</view>
+        </view>
+      </view>
+    </view>
+  </view>
+  <view wx:else class="secondary column fill">
+    <view class="sec-head" style="padding-top:{{topHeight}}px">
+      <image class="sub-art" src="/img/cover.jpg" mode="scaleToFill"/>
+      <view class="sec-copy"><view class="sec-title">{{header}}</view>
+        <view class="sec-tip">{{tab==1?'一起吃过 '+doneCount+' 顿饭':tab==2?'两个人的私藏好味道':'单机演示 · 刷新重置'}}</view>
+      </view>
+    </view>
+    <view class="sec-body fill column" wx:if="{{tab==1}}">
+      <view class="switcher row">
+        <view class="switch {{board==index?'on':''}}" wx:for="{{['待开饭','吃过的']}}" wx:key="*this" bindtap="tap" data-act="board" data-v="{{index}}">{{item}}<text wx:if="{{index==0 && planCount}}"> {{planCount}}</text></view>
+        <view class="fill"></view>
+        <view class="pill row" bindtap="tap" data-act="new"><image class="small" src="/img/plus.png"/>安排一餐</view>
+      </view>
+      <scroll-view class="feed fill" scroll-y="{{true}}" show-scrollbar="{{false}}">
+        <view wx:if="{{!boardList.length}}"><view class="empty"><image class="empty-img" src="/img/mascot.png"/><view class="em-title">{{board?'还没有吃过的记录':'今天想做点什么？'}}</view><view class="hint">{{board?'确认吃完后，每道菜就会记上一次':'给你们的下一顿选两道菜吧'}}</view><view class="sm-button gold" bindtap="tap" data-act="new" >去点菜</view></view></view>
+        <view class="panel meal" wx:for="{{boardList}}" wx:key="key" wx:for-item="order">
+          <view class="row">
+            <image class="icon" src="/img/{{order.slot?'moonlit':'sunny'}}.png"/>
+            <view class="meal-title">{{order.dateLabel}} · {{slots[order.slot]}}</view>
+            <text class="demo" wx:if="{{order.demo}}">示例</text>
+            <view class="fill"></view>
+            <view class="chef row"><image class="small" src="/img/hat.png"/>{{order.chef}}</view>
+          </view>
+          <view class="meal-foods">
+            <view class="little-card" wx:for="{{order.items}}" wx:key="id" data-act="detail" data-v="{{item.id}}" bindtap="tap">
+              <image class="little-art" mode="aspectFill" src="{{item.pic}}"/><view class="little-name">{{item.name}}</view>
+            </view>
+          </view>
+          <view wx:if="{{order.note}}" class="note">{{order.note}}</view>
+          <view class="row meal-foot">
+            <view class="muted fill">{{names[order.by]}} 点了 {{order.ids.length}} 道菜</view>
+            <view wx:if="{{order.done}}" class="sm-button wash row" data-act="pick" data-v="{{order.key}}" bindtap="tap"><image class="small" src="/img/pencil.png"/>评价</view>
+            <block wx:else>
+              <view class="link" data-act="askDiscard" data-v="{{order.key}}" bindtap="tap">取消</view>
+              <view class="sm-button wash" data-act="plan" data-v="{{order.date}}" data-extra="{{order.slot}}" bindtap="tap">改菜</view>
+              <view wx:if="{{order.canFinish}}" class="sm-button gold" data-act="askFinish" data-v="{{order.key}}" bindtap="tap">吃完了</view>
+            </block>
+          </view>
+        </view>
+        <view class="end-space"></view>
+      </scroll-view>
+    </view>
+    <view class="sec-body column fill" wx:if="{{tab==2}}">
+      <view class="switcher row">
+        <view wx:for="{{selectors}}" wx:key="*this" class="switch {{rank==index?'on':''}}" data-act="rank" data-v="{{index}}" bindtap="tap">{{item}}</view>
+        <view class="fill"></view>
+        <view class="pill row" data-act="pick" bindtap="tap"><image class="small" src="/img/pencil.png"/>写评价</view>
+      </view>
+      <scroll-view class="feed fill" scroll-y="{{true}}" show-scrollbar="{{false}}">
+        <view class="panel rankings" wx:if="{{rank!=2}}">
+          <view class="rank-row row" wx:for="{{rankList}}" wx:key="id" data-act="detail" data-v="{{item.id}}" bindtap="tap">
+            <view class="rank-num center medal{{index}}">{{index+1}}</view>
+            <image class="rank-pic" mode="aspectFill" src="{{item.pic}}"/>
+            <view class="fill">
+              <view class="name ellipsis">{{item.name}}</view>
+              <view class="rank-info" wx:if="{{rank==0}}">{{item.rated}} 条评价 · 吃过 {{item.count}} 次</view>
+              <view class="rank-info" wx:else>{{item.score?item.score+' 分':'暂无评分'}} · {{item.rated}} 条评价</view>
+            </view>
+            <view class="rank-value row" wx:if="{{rank==0}}"><image class="ico" src="/img/star.png"/>{{item.score}}</view>
+            <view wx:else class="rank-value row">{{item.count}}<text class="unit">次</text></view>
+          </view>
+          <view wx:if="{{!rankList.length}}"><view class="empty"><image class="empty-img" src="/img/mascot.png"/><view class="em-title">{{rank==1?'还没有常吃菜':'第一条评价，等你来写'}}</view><view class="hint">{{rank==1?'吃完后回来看看吧':'分享今天的美味吧'}}</view></view></view>
+        </view>
+        <view wx:else class="post-feed">
+<view class="post" wx:for="{{reviews}}" wx:key="id" wx:for-item="r">
+  <view class="row">
+    <image class="ava" src="/img/p{{r.by}}.jpg"/>
+    <view class="fill"><view class="row"><text class="author">{{r.author}}</text><view class="stars"><image wx:for="{{starList}}" wx:for-item="point" wx:key="*this" class="sstar" src="/img/{{r.stars >= point ? 'star' : 'empty'}}.png"/></view></view>
+    <view class="post-time">{{r.dateLabel}} {{r.demo?' · 示例':''}}</view></view>
+    <view class="post-dish row" wx:if="{{popup!='detail'}}" data-act="detail" data-v="{{r.dish}}" bindtap="tap">{{r.dishName}}<image class="tiny" src="/img/next.png"/></view>
+    <view wx:elif="{{r.mine}}" class="post-dish row" data-act="review" data-v="{{r.dish}}" data-extra="{{r.id}}" bindtap="tap"><image class="tiny" src="/img/pencil.png"/> 编辑</view>
+  </view>
+  <view class="ptext" wx:if="{{r.text}}">{{r.text}}</view>
+  <view class="photo-row row" wx:if="{{r.photos.length}}">
+    <image wx:for="{{r.photos}}" wx:for-item="pic" wx:key="*this" class="photo" src="{{pic}}" mode="aspectFill" data-act="zoom" data-v="{{pic}}" bindtap="tap"/>
+  </view>
+</view>
+          <view wx:if="{{!reviews.length}}"><view class="empty"><image class="empty-img" src="/img/mascot.png"/><view class="em-title">还没有评价</view><view class="hint">给喜欢的菜打颗星吧</view></view></view>
+        </view>
+        <view class="end-space"></view>
+      </scroll-view>
+    </view>
+    <scroll-view wx:if="{{tab==3}}" class="profile feed fill" scroll-y="{{true}}" show-scrollbar="{{false}}">
+      <view class="panel couple">
+        <view class="pair row">
+          <view class="person {{seat==0?'me':''}}" data-act="seat" data-v="0" bindtap="tap"><image class="portrait" src="/img/p0.jpg"/><view>{{names[0]}}<text wx:if="{{seat==0}}" class="me-flag">我</text></view></view>
+          <image class="pair-heart" src="/img/hearted.png"/>
+          <view class="person {{seat==1?'me':''}}" data-act="seat" data-v="1" bindtap="tap"><image class="portrait" src="/img/p1.jpg"/><view>{{names[1]}}<text wx:if="{{seat==1}}" class="me-flag">我</text></view></view>
+        </view>
+        <view class="hint">单机演示 · 点头像切换身份</view>
+        <view class="stats row">
+          <view class="fill" data-act="open" data-v="manage" bindtap="tap"><view class="num">{{dishCount}}</view>菜品</view>
+          <view class="fill" data-act="history" data-v="1" bindtap="tap"><view class="num">{{doneCount}}</view>一起吃饭</view>
+          <view class="fill" data-act="reviews" data-v="2" bindtap="tap"><view class="num">{{reviewCount}}</view>美味评价</view>
+        </view>
+      </view>
+      <view class="panel block-list">
+        <view class="info-row row" bindtap="tap" data-act="open" data-v="manage"><image class="icon" src="/img/book.png"/><view class="fill">菜谱管理</view><text class="muted">新增或编辑菜谱</text><image class="ico" src="/img/right.png"/></view>
+        <view class="info-row row" bindtap="tap" data-act="names" data-v=""><image class="icon" src="/img/users.png"/><view class="fill">修改昵称</view><text class="muted"></text><image class="ico" src="/img/right.png"/></view>
+        <view class="info-row row" bindtap="tap" data-act="open" data-v="connect"><image class="icon" src="/img/info.png"/><view class="fill">体验说明</view><text class="muted">刷新后重置</text><image class="ico" src="/img/right.png"/></view>
+        <block wx:if="{{hasDemo}}"><view class="info-row row" bindtap="tap" data-act="open" data-v="clean"><image class="icon" src="/img/bin.png"/><view class="fill">清除示例记录</view><text class="muted"></text><image class="ico" src="/img/right.png"/></view></block>
+      </view>
+      <view class="hint" wx:if="{{hasDemo}}">包含示例餐次和评价，清除后保留菜谱</view>
+      <view class="end-space"></view>
+    </scroll-view>
+  </view>
+  <view class="bottom row">
+    <view class="nav fill {{index==tab?'nav-on':''}}" wx:for="{{tabs}}" wx:key="*this" data-act="tab" data-v="{{index}}" bindtap="tap">
+      <view class="nav-wrap"><image class="nav-ico" src="/img/tab{{index}}{{index==tab?'1':'0'}}.png"/><view wx:if="{{index==1 && planCount}}" class="red-dot"></view></view>
+      <view>{{item}}</view>
+    </view>
+  </view>
+
+  <view class="shade recipe-shade" wx:if="{{popup=='manage' || popup=='editor'}}">
+    <view class="sheet recipe-sheet column" style="height:calc(100% - {{topHeight}}px - 6px)">
+      <view class="recipe-head row">
+        <view class="recipe-back row" data-act="back" bindtap="tap" aria-label="返回"><image class="ico" src="/img/back.png"/>返回</view>
+        <view class="recipe-caption fill">{{title}}</view>
+        <view class="recipe-right"><view class="close center" data-act="close" bindtap="tap" aria-label="关闭菜谱管理"><image class="ico" src="/img/x.png"/></view></view>
+      </view>
+      <block wx:if="{{popup=='manage'}}">
+        <view class="recipe-tools row">
+          <view class="fill row recipe-total"><image class="icon" src="/img/book.png"/>共 {{dishCount}} 道菜</view>
+          <view class="recipe-add center" data-act="editor" bindtap="tap" aria-label="新增菜谱"><image class="ico" src="/img/plus.png"/>新增菜谱</view>
+        </view>
+        <scroll-view class="recipe-scroll fill" scroll-y="{{true}}" show-scrollbar="{{true}}">
+          <view class="recipe-list" wx:if="{{menu.length}}">
+            <view class="recipe-row row" wx:for="{{menu}}" wx:key="id" data-act="editor" data-v="{{item.id}}" bindtap="tap" aria-label="编辑{{item.name}}">
+              <image class="thumb" mode="aspectFill" src="{{item.pic}}"/>
+              <view class="fill">
+                <view class="name ellipsis">{{item.name}}</view>
+                <view class="recipe-meta ellipsis">{{item.categoryName}}{{item.time?' · '+item.time+' 分钟':''}}{{item.taste?' · '+item.taste:''}}</view>
+              </view>
+              <view class="row recipe-edit"><image class="small" src="/img/pencil.png"/>编辑</view>
+            </view>
+          </view>
+          <view wx:else><view class="empty"><image class="empty-img" src="/img/mascot.png"/><view class="em-title">还没有菜谱</view><view class="hint">点上方「新增菜谱」，记下第一道拿手菜</view></view></view>
+          <view class="end-space"></view>
+        </scroll-view>
+      </block>
+      <block wx:else>
+        <scroll-view class="recipe-scroll fill" scroll-y="{{true}}" show-scrollbar="{{true}}">
+          <view class="recipe-form">
+            <view class="recipe-card">
+              <view class="row">
+                <view class="edit-photo" data-act="photo" data-v="form" bindtap="tap" aria-label="切换内置插画">
+                  <image class="e-pic" mode="aspectFill" src="{{editPic}}"/>
+                  <view class="photo-label row"><image class="small" src="/img/camera.png"/>换示例图</view>
+                </view>
+                <view class="fill">
+                  <view class="sheet-lab">菜名 <text class="recipe-must">必填</text></view>
+                  <input class="input" autocomplete="off" data-field="name" bindinput="onInput" value="{{form.name}}" maxlength="12" placeholder="比如糖醋小排" aria-label="菜名" cursor-spacing="26"/>
+                </view>
+              </view>
+              <view class="sheet-lab">分类</view>
+              <view class="recipe-chips">
+                <block wx:for="{{categories}}" wx:key="*this">
+                  <view wx:if="{{index>1}}" data-act="foodCat" data-v="{{index}}" bindtap="tap" class="chip center {{form.category==index?'sel':''}}">
+                    <image class="small" src="/img/cat{{index}}.png"/>{{item}}
+                  </view>
+                </block>
+              </view>
+              <view class="sheet-lab">制作时间</view>
+              <view class="input row recipe-time">
+                <input class="fill" type="number" inputmode="numeric" maxlength="3" autocomplete="off" data-field="time" bindinput="onInput" value="{{form.time}}" placeholder="选填，1 到 999" aria-label="制作时间" cursor-spacing="55"/>
+                <text class="muted">分钟</text>
+              </view>
+              <view class="sheet-lab">口味</view>
+              <input class="input" autocomplete="off" data-field="taste" bindinput="onInput" value="{{form.taste}}" maxlength="8" placeholder="选填，比如酸甜可口" aria-label="口味" cursor-spacing="55"/>
+            </view>
+          </view>
+        </scroll-view>
+        <view class="recipe-actions row">
+          <view wx:if="{{editId}}" class="recipe-remove center" data-act="open" data-v="remove" bindtap="tap"><image class="small" src="/img/delete.png"/>移除菜谱</view>
+          <view class="primary center fill" data-act="saveDish" bindtap="tap">{{busy?'保存中…':editId?'保存修改':'保存菜谱'}}</view>
+        </view>
+      </block>
+    </view>
+  </view>
+  <view class="shade" wx:elif="{{popup}}" bindtap="tap" data-act="close">
+    <view class="sheet column" catchtap="noop">
+      <view class="handle"></view>
+      <view class="sheet-head row">
+        <text class="fill">{{title}}</text>
+        <view class="close center" data-act="close" bindtap="tap"><image class="ico" src="/img/x.png"/></view>
+      </view>
+      <scroll-view class="sheet-body" scroll-y="{{true}}" show-scrollbar="{{false}}">
+        <view class="sheet-in">
+          <view wx:if="{{popup=='sort'}}">
+            <view wx:for="{{sorts}}" wx:key="*this" class="sort-row {{sort==index?'sel':''}}" data-act="sort" data-v="{{index}}" bindtap="tap">{{item}}</view>
+          </view>
+          <view wx:if="{{popup=='day'}}">
+            <view wx:for="{{days}}" wx:key="date" class="day-row row {{item.date==date?'sel':''}}" data-act="date" data-v="{{item.date}}" bindtap="tap">
+              <view class="fill">{{item.main}}</view><view class="muted">{{item.date}} · {{item.sub}}</view>
+            </view>
+          </view>
+          <view wx:if="{{popup=='cart'}}">
+            <view class="sheet-lab row"><image class="icon" src="/img/{{slot?'moonlit':'sunny'}}.png"/>{{mealLabel}}<view class="fill"></view><text class="muted">{{cartSize}} 道菜</text></view>
+            <view wx:for="{{cart}}" wx:key="id" class="food-line row">
+              <image class="thumb" mode="aspectFill" src="{{item.pic}}"/><view class="name fill">{{item.name}}</view>
+              <view class="remove center" data-act="toggle" data-v="{{item.id}}" bindtap="tap"><image class="small" src="/img/x.png"/></view>
+            </view>
+            <view class="add-more row" data-act="close" bindtap="tap"><image class="small" src="/img/plus.png"/>再加一道菜</view>
+            <view class="make-card center" wx:if="{{canExport}}" data-act="poster" bindtap="tap"><image class="ico" src="/img/shine.png"/>生成双人菜单卡</view>
+            <view class="sheet-lab">这顿谁下厨？</view>
+            <view class="chips row"><view wx:for="{{cooks}}" wx:key="index" class="chip fill center {{cook==index?'sel':''}}" data-act="cook" data-v="{{index}}" bindtap="tap">{{item}}</view></view>
+            <view class="sheet-lab">口味备注</view>
+            <input class="input" value="{{note}}" autocomplete="off" data-field="note" bindinput="onInput" maxlength="50" placeholder="比如少放辣，多留点汤汁"/>
+            <view class="actions row">
+              <view class="minor center" bindtap="tap" data-act="close" >继续选菜</view>
+              <block wx:if="{{cartSize}}"><view class="primary center" bindtap="tap" data-act="confirm" >{{meal.key?'保存修改':'确认菜单'}}</view></block>
+              <block wx:elif="{{meal.key}}"><view class="primary center" bindtap="tap" data-act="askDiscard" data-v="{{dateKey}}">取消这餐</view></block>
+            </view>
+          </view>
+          <view wx:if="{{popup=='random'}}">
+            <view class="random-head">{{mealLabel}}，吃这些怎么样？</view>
+            <view class="row random-set">
+              <view class="lucky" wx:for="{{randomItems}}" wx:key="id">
+                <image mode="aspectFill" class="random-pic pop" src="{{item.pic}}"/>
+                <view class="name">{{item.name}}</view>
+              </view>
+            </view>
+            <view class="row actions"><view class="minor center" bindtap="tap" data-act="roll" >换一组</view><view class="primary center" bindtap="tap" data-act="accept" >加入菜单</view></view>
+            <view class="make-card center" wx:if="{{canExport}}" data-act="poster" bindtap="tap"><image class="ico" src="/img/shine.png"/>生成双人菜单卡</view>
+          </view>
+          <view wx:if="{{popup=='detail'}}">
+            <view class="detail-card row">
+              <image class="detail-art" src="{{detail.pic}}" mode="aspectFill"/>
+              <view class="fill">
+                <view class="det-name">{{detail.name}}</view>
+                <view class="hint">{{detail.categoryName}}{{detail.time?' · '+detail.time+'分钟':''}}{{detail.taste?' · '+detail.taste:''}}</view>
+                <view class="dish-score row"><image class="star" src="/img/star.png"/><text class="points">{{detail.score||'暂无'}}</text><text class="thin-line"></text>吃过 {{detail.count}} 次</view>
+              </view>
+              <view class="det-like center" data-act="like" data-v="{{detail.id}}" bindtap="tap"><image class="icon" src="/img/{{detail.liked?'hearted':'heart'}}.png"/></view>
+            </view>
+            <view class="actions row">
+              <view class="minor center" bindtap="tap" data-act="review" data-v="{{detail.id}}">写评价</view>
+              <block wx:if="{{!meal.done}}"><view class="primary center" bindtap="tap" data-act="toggle" data-v="{{detail.id}}">{{detail.chosen?'移出':'加入'}}{{dateLabel}}{{slots[slot]}}</view></block>
+            </view>
+            <view class="sheet-lab">我们的评价 ({{reviews.length}})</view>
+            <view class="hint room" wx:if="{{!reviews.length}}">还没留下评价，来写第一条吧。</view>
+
+<view class="post" wx:for="{{reviews}}" wx:key="id" wx:for-item="r">
+  <view class="row">
+    <image class="ava" src="/img/p{{r.by}}.jpg"/>
+    <view class="fill"><view class="row"><text class="author">{{r.author}}</text><view class="stars"><image wx:for="{{starList}}" wx:for-item="point" wx:key="*this" class="sstar" src="/img/{{r.stars >= point ? 'star' : 'empty'}}.png"/></view></view>
+    <view class="post-time">{{r.dateLabel}} {{r.demo?' · 示例':''}}</view></view>
+    <view class="post-dish row" wx:if="{{popup!='detail'}}" data-act="detail" data-v="{{r.dish}}" bindtap="tap">{{r.dishName}}<image class="tiny" src="/img/next.png"/></view>
+    <view wx:elif="{{r.mine}}" class="post-dish row" data-act="review" data-v="{{r.dish}}" data-extra="{{r.id}}" bindtap="tap"><image class="tiny" src="/img/pencil.png"/> 编辑</view>
+  </view>
+  <view class="ptext" wx:if="{{r.text}}">{{r.text}}</view>
+  <view class="photo-row row" wx:if="{{r.photos.length}}">
+    <image wx:for="{{r.photos}}" wx:for-item="pic" wx:key="*this" class="photo" src="{{pic}}" mode="aspectFill" data-act="zoom" data-v="{{pic}}" bindtap="tap"/>
+  </view>
+</view>
+          </view>
+          <view wx:if="{{popup=='review'}}">
+            <view class="review-top row"><image class="thumb" mode="aspectFill" src="{{detail.pic}}"/><view class="fill"><view class="name">{{detail.name}}</view><view class="hint">{{names[seat]}} 的评价</view></view></view>
+            <view class="rating row"><view wx:for="{{starList}}" wx:key="*this" class="rate-hit center" data-act="rate" data-v="{{item}}" bindtap="tap"><image class="big-star" src="/img/{{star>=item?'star':'empty'}}.png"/></view><text class="rating-label">{{starsHint[star]}}</text></view>
+            <textarea class="input text-input" value="{{rtext}}" maxlength="300" bindinput="onInput" autocomplete="off" data-field="rtext" placeholder="好吃在哪里？下次想试试什么做法？"></textarea>
+            <view class="photo-row row">
+              <view class="upload" wx:for="{{reviewDraft}}" wx:key="*this">
+                <image class="photo" mode="aspectFill" src="{{item}}" data-act="zoom" data-v="{{item}}" bindtap="tap"/>
+                <view class="remove-photo center" data-v="{{index}}" data-act="unphoto" bindtap="tap"><image class="small" src="/img/x.png"/></view>
+              </view>
+              <view class="upload-btn center" wx:if="{{!reviewDraft.length}}" data-act="photo" data-v="review" bindtap="tap"><image class="icon" src="/img/camera.png"/><view>示例配图</view></view>
+            </view>
+            <view class="primary center" bindtap="tap" data-act="publish" >{{reviewId?'保存修改':'保存评价'}}</view>
+            <view wx:if="{{reviewId}}" class="del" data-act="open" data-v="dropReview" bindtap="tap">删除评价</view>
+          </view>
+          <view wx:if="{{popup=='pick'}}">
+            <view class="food-line row" wx:for="{{reviewMenu}}" wx:key="id" data-act="review" data-v="{{item.id}}" bindtap="tap">
+              <image class="thumb" mode="aspectFill" src="{{item.pic}}"/><view class="name fill">{{item.name}}</view><text class="muted">写评价</text><image class="small" src="/img/right.png"/>
+            </view>
+            <view class="hint room" wx:if="{{!menu.length}}">先添加一道菜吧</view>
+          </view>
+          <view wx:if="{{popup=='names'}}">
+            <view class="name-line row"><image class="ava" src="/img/p0.jpg"/><input class="input fill" autocomplete="off" data-field="p0" bindinput="onInput" value="{{form.p0}}" maxlength="6" placeholder="第一位的昵称"/></view>
+            <view class="name-line row"><image class="ava" src="/img/p1.jpg"/><input class="input fill" autocomplete="off" data-field="p1" bindinput="onInput" value="{{form.p1}}" maxlength="6" placeholder="第二位的昵称"/></view>
+            <view class="primary center" bindtap="tap" data-act="saveNames" >保存昵称</view>
+          </view>
+          <view wx:if="{{popup=='connect'}}" class="connect">
+            <view class="connect-portraits center"><image class="ava" src="/img/p0.jpg"/><image class="icon" src="/img/hearted.png"/><image class="ava" src="/img/p1.jpg"/></view>
+              <view class="name">单机演示版</view>
+              <view class="explain">点「我们」里的头像，就能轮流选菜、收藏和写评价。</view>
+              <view class="explain">本页用虚构人物和示例记录演示点菜。刷新后还原，两个手机之间不会同步。配图来自内置插画，请勿填写真实个人信息。</view>
+              <view class="explain">选两道内置菜，点「选好了」，可以生成一张菜单卡。它只包含预设菜品和午餐或晚餐的标记。</view>
+              <view class="explain">在「饭桌」点「吃完了」后才会计入次数，接着可以给菜品打星、写评价。厨房与菜品插画由 AI 生成。</view>
+              <view class="primary center" bindtap="tap" data-act="close" >知道啦</view>
+          </view>
+          <view class="confirm" wx:if="{{popup=='finish'}}"><image class="ask-pic" src="/img/mascot.png"/><view class="confirm-copy">确认后，这顿里的每道菜都会记为吃过 1 次，还可以给大厨写评价。</view><view class="actions row"><view class="minor center" bindtap="tap" data-act="close" >再想想</view><view class="primary center" bindtap="tap" data-act="finish" >吃完了</view></view></view>
+          <view class="confirm" wx:if="{{popup=='discard'}}"><image class="ask-pic" src="/img/mascot.png"/><view class="confirm-copy">这顿饭会从待开饭列表中移除，吃过的次数不变。</view><view class="actions row"><view class="minor center" bindtap="tap" data-act="close" >再想想</view><view class="primary center" bindtap="tap" data-act="discard" >取消安排</view></view></view>
+          <view class="confirm" wx:if="{{popup=='clean'}}"><image class="ask-pic" src="/img/mascot.png"/><view class="confirm-copy">只清除内置的示例餐次和评价。保留菜谱、收藏和你们自己的记录。</view><view class="actions row"><view class="minor center" bindtap="tap" data-act="close" >再想想</view><view class="primary center" bindtap="tap" data-act="clean" >清除示例</view></view></view>
+          <view class="confirm" wx:if="{{popup=='remove'}}"><image class="ask-pic" src="/img/mascot.png"/><view class="confirm-copy">移除后将从菜谱和收藏中消失。有饭桌或评价记录的菜会保留。</view><view class="actions row"><view class="minor center" bindtap="tap" data-act="back" >再想想</view><view class="primary center" bindtap="tap" data-act="remove" >确认移除</view></view></view>
+          <view class="confirm" wx:if="{{popup=='dropReview'}}"><image class="ask-pic" src="/img/mascot.png"/><view class="confirm-copy">删除后，菜品的平均分会重新计算。</view><view class="actions row"><view class="minor center" bindtap="tap" data-act="close" >再想想</view><view class="primary center" bindtap="tap" data-act="deleteReview" >删除评价</view></view></view>
+          <view wx:if="{{popup=='done'}}"><view class="explain">这顿已经记过次数了。你可以到饭桌查看记录，或为下一餐选菜。</view><view class="actions row"><view class="minor center" bindtap="tap" data-act="new" >下一餐</view><view class="primary center" bindtap="tap" data-act="history" >查看饭桌</view></view></view>
+        </view>
+      </scroll-view>
+    </view>
+  </view>
+  <view class="lightbox center" wx:if="{{viewPhoto}}" data-act="unzoom" bindtap="tap"><image mode="aspectFit" class="zoom-pic" src="{{viewPhoto}}"/></view>
+  <view wx:if="{{toast || busy}}" class="toast">{{toast||'稍等一下…'}}</view>
+</view>
