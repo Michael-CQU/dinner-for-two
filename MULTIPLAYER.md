@@ -86,7 +86,7 @@ flowchart TD
 | `draft`、`changePicks`、`tap` | 分别发送「添加指定菜」「移除指定菜」请求，避免覆盖整张清单。保留本机未提交的备注，发生冲突时提示确认。 |
 | `save`、`confirm`、`finish`、`publish` | 各自提交独立操作，带上预期版本号和操作唯一 ID。收到服务端确认后更新界面。 |
 | [src/menu.js](src/menu.js)、[src/view.wxml](src/view.wxml) | 从已完成餐次和评价推导统计。将固定的两位头像、昵称框和收藏数组改成成员列表与当前用户的收藏。 |
-| [build.cjs](build.cjs)、[src/frame.html](src/frame.html) | 仅在同步版打包客户端库和网络模块。把 `connect-src 'none'` 改为仅允许本项目的 HTTPS 和 WSS 地址。保留单机版禁止联网的默认设置。 |
+| [build.cjs](build.cjs)、[src/frame.html](src/frame.html) | 仅在同步版打包同步客户端，`connect-src` 仅允许项目需要的 HTTPS 和 WSS 地址。网页缓存只存公开静态资源，跳过厨房数据和私人照片。保留 `docs/offline.html` 的断网使用能力。 |
 
 #### 如果两个人同时点了「吃完了」
 
@@ -133,6 +133,6 @@ flowchart TD
 - [ ] 重复确认、同时标记吃完和断线重试都不会重复计数。
 - [ ] 第三个账号即使知道厨房 ID，也读不到版本更新、菜谱、评价或照片，不能修改记录。
 - [ ] 移除成员后，原会话不能再读取或写入厨房。退出后换账号不会看到上一位的草稿。
-- [ ] 单机演示仍能断网打开，刷新后恢复示例数据。
+- [ ] 离线版 `docs/offline.html` 能断网打开，刷新后恢复示例数据。
 
 [返回项目首页](README.md)　·　[试试单机版](https://michael-cqu.github.io/dinner-for-two/)

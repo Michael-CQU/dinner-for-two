@@ -1,7 +1,7 @@
 <a href="https://michael-cqu.github.io/dinner-for-two/"><img src="preview/header.jpg" width="100%" alt="两人小灶 · Dinner for Two，今天吃什么？一起挑两道。点击打开网页版"></a>
 
 <p align="center">
-  <strong><a href="https://michael-cqu.github.io/dinner-for-two/">在线点菜</a></strong> · <a href="GUIDE.md">图文教程</a> · <a href="https://github.com/Michael-CQU/dinner-for-two/raw/refs/heads/main/docs/index.html">离线版</a> · <a href="MULTIPLAYER.md">多人同步</a>
+  <strong><a href="https://michael-cqu.github.io/dinner-for-two/">在线点菜</a></strong> · <a href="GUIDE.md">图文教程</a> · <a href="https://github.com/Michael-CQU/dinner-for-two/raw/refs/heads/main/docs/offline.html">离线版</a> · <a href="MULTIPLAYER.md">多人同步</a>
 </p>
 
 **两人小灶** 是一个给两个人用的家庭点菜网页。两个人都说「随便」时，就让小饭碗从菜单里挑两道。吃完打个星，下次想吃什么，可以先翻翻你们的好评榜。
@@ -52,7 +52,7 @@
 
 ## 运行与开发
 
-只想体验时，[下载单文件网页](https://github.com/Michael-CQU/dinner-for-two/raw/refs/heads/main/docs/index.html) 后用浏览器打开即可。开发者可以用 Node.js 22 或 24 在本地构建。
+可以直接[在线点菜](https://michael-cqu.github.io/dinner-for-two/)，也可以[下载单文件离线版](https://github.com/Michael-CQU/dinner-for-two/raw/refs/heads/main/docs/offline.html)后用浏览器打开。开发者可以用 Node.js 22 或 24 在本地构建。
 
 ```sh
 git clone https://github.com/Michael-CQU/dinner-for-two.git
@@ -62,7 +62,8 @@ npm run build
 npm test
 ```
 
-构建后打开 [docs/index.html](docs/index.html)。这个文件包含 Vue 运行时、样式和菜单插画，可以独立运行。
+- [docs/index.html](docs/index.html) 是扫码入口，内置首屏插画，其余菜图按需从同站的 `docs/img/` 加载。支持 Service Worker 的浏览器会在后台缓存页面和看过的插画。
+- [docs/offline.html](docs/offline.html) 包含全部原画，单独保存这一个文件就能断网使用。
 
 <details>
 <summary><strong>想换菜品、改界面或设计自己的菜单卡？</strong></summary>
@@ -81,7 +82,7 @@ npm test
 <details>
 <summary><strong>把自己的副本部署到 GitHub Pages</strong></summary>
 
-1. Fork 仓库，按需修改并重新构建，提交源码和最新的 `docs/index.html`。请勿提交私人资料、密钥或真实照片。
+1. Fork 仓库，按需修改并重新构建，提交源码和整个 `docs/` 目录，包括 `sw.js` 和 `img/`。请勿提交私人资料、密钥或真实照片。
 2. 打开 **Settings → Pages**，选择 **Deploy from a branch → main → /docs → Save**。
 3. 部署成功后，在手机上打开设置页显示的网址。把 [build.cjs](build.cjs) 中的 `demoURL` 换成这个网址，重新构建并提交，菜单卡的二维码就会指向你的副本。记得同步更新文档链接和带码示例图。
 

@@ -142,10 +142,73 @@ test('体验码随开关显示，预览与下载始终一致，再次制图默�
   verify(false)
 })
 
-test('单文件网页禁止联网，不引入远程资源或文件选择器', () => {
-  const html = read('docs/index.html')
+test('离线版自带完整插画，禁止联网，不注册缓存或文件选择器', () => {
+  const html = read('docs/offline.html')
+  assert.match(html, /img-src data:;/)
+  assert.doesNotMatch(html, /serviceWorker|img\/d[0-9]+\.webp/)
+  assert.equal((html.match(/data:image\/(?:jpeg|png);base64,/g)||[]).length,JSON.parse(read('src/assets.json')).length)
   assert.match(html, /connect-src 'none'/)
   assert.doesNotMatch(html, /<(script|img|iframe)[^>]+src=["']https?:/i)
   assert.doesNotMatch(html, /<input[^>]*type=["']file["']/i)
   assert.match(html, /Dinner for Two Contributors/)
+})
+
+test('扫码入口内置首屏图，延迟菜图均有实际文件和内容版本', () => {
+  const html=read('docs/index.html')
+  const assets=JSON.parse(html.match(/const assets=(\{.*\})/)[1])
+  const worker=read('docs/sw.js')
+  assert.match(html,/img-src data: 'self'; worker-src 'self';/)
+  assert.match(html,/connect-src 'none'/)
+  assert.match(html,/loading: "lazy"/)
+  assert.match(assets['/img/cover.jpg'],/^data:image\/webp;/)
+  for(let i=1;i<=48;i++){
+    const url=assets['/img/d'+i+'.jpg']
+    if(i<=5)assert.match(url,/^data:image\/webp;/)
+    else{
+      const path='img/d'+i+'.webp'
+      const bytes=readFileSync(file('docs/'+path))
+      assert.equal(bytes.toString('ascii',8,12),'WEBP')
+      const hash=require('node:crypto').createHash('sha256').update(bytes).digest('hex').slice(0,16)
+      assert.equal(url,path+'?v='+hash)
+      assert.ok(worker.includes(JSON.stringify(url)))
+    }
+  }
+  assert.ok(require('node:zlib').gzipSync(html).length<260*1024,'首屏压缩体积超出预算')
+})
+
+test('缓存范围限于当前项目首页和列出的菜图，不缓存参数或其他项目',async()=>{
+  const scope='https://example.org/menu/'
+  const handlers={},stored=new Map()
+  const cache={match:async key=>stored.get(key),put:async(key,res)=>stored.set(key,res)}
+  let offline=false
+  vm.runInNewContext(read('docs/sw.js'),{
+    URL,
+    self:{registration:{scope},addEventListener:(k,v)=>handlers[k]=v,skipWaiting(){}},
+    caches:{open:async()=>cache},
+    async fetch(url){
+      if(offline)throw Error('offline')
+      return new Response('public',{headers:{'content-type':url===scope?'text/html':'image/webp'}})
+    }
+  })
+  let install
+  handlers.install({waitUntil:p=>{install=p}})
+  await install
+  async function serve(path,destination='document',method='GET'){
+    let result,work
+    handlers.fetch({
+      request:{url:new URL(path,scope).href,method,destination,mode:destination==='document'?'navigate':'no-cors'},
+      respondWith:p=>{result=p},waitUntil:p=>{work=p}
+    })
+    await work
+    return result
+  }
+  const pic=read('docs/sw.js').match(/img\/d6\.webp\?v=[a-f0-9]+/)[0]
+  assert.ok(await serve(pic,'image'))
+  offline=true
+  assert.ok(await serve('index.html?from=test'))
+  assert.ok(await serve(pic,'image'))
+  for(const path of ['../other/','offline.html','api/private','https://example.net/menu/'])assert.equal(await serve(path),undefined)
+  assert.equal(await serve(pic+'&extra=1','image'),undefined)
+  assert.equal(await serve('','document','POST'),undefined)
+  assert.deepEqual([...stored.keys()],[scope,scope+pic])
 })

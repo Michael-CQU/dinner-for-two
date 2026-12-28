@@ -121,9 +121,16 @@
 </details>
 
 <details>
+<summary><strong>扫码打开时要等所有菜图加载完吗？</strong></summary>
+
+首次扫码需要联网。首屏出现后就能点菜，往下滑或切换分类时再加载其他菜图。支持缓存的浏览器下次可以复用页面和看过的插画。新版有时要等下次打开才会显示。刷新仍会重置点菜和评价记录。
+
+</details>
+
+<details>
 <summary><strong>能离线使用吗？</strong></summary>
 
-在电脑上[下载单文件网页](https://github.com/Michael-CQU/dinner-for-two/raw/refs/heads/main/docs/index.html)，或下载源码包并解压，用浏览器打开其中的 `docs/index.html`。手机文件预览器可能不会运行脚本，推荐用浏览器打开网页版。
+可以。[下载单文件离线版](https://github.com/Michael-CQU/dinner-for-two/raw/refs/heads/main/docs/offline.html)，或解压源码包，用浏览器打开 `docs/offline.html`。所有菜品原画都在文件里。手机文件预览器可能不会运行脚本，建议用浏览器打开。
 
 </details>
 
