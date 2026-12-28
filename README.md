@@ -1,31 +1,52 @@
-# 两人小灶 · Dinner for Two 🍲
-
-**两个人都说「随便」的时候，先让小饭碗提个建议。**
-
-[打开网页版](https://michael-cqu.github.io/dinner-for-two/) · [使用说明](GUIDE.md) · [多人同步开发指南](MULTIPLAYER.md) · [离线版下载](https://github.com/Michael-CQU/dinner-for-two/raw/refs/heads/main/docs/index.html)
+<a href="https://michael-cqu.github.io/dinner-for-two/"><img src="preview/header.jpg" width="100%" alt="两人小灶 · Dinner for Two，今天吃什么？一起挑两道。点击打开网页版"></a>
 
 <p align="center">
-  <img src="preview/menu.png" width="32%" alt="点菜页，左边是分类，右边是带插画、评分与吃过次数的家常菜">
-  &nbsp;&nbsp;
-  <img src="preview/card.png" width="52%" alt="可保存的菜单卡，豆豉鲮鱼油麦菜配番茄炒蛋">
+  <strong><a href="https://michael-cqu.github.io/dinner-for-two/">在线点菜</a></strong> · <a href="GUIDE.md">图文教程</a> · <a href="https://github.com/Michael-CQU/dinner-for-two/raw/refs/heads/main/docs/index.html">离线版</a> · <a href="MULTIPLAYER.md">多人同步</a>
 </p>
 
-在 48 款家常菜、主食、甜品、零食和饮料里选一餐。你可以分配谁下厨，给这顿饭写评价，也可以把两道菜做成一张 3∶4 的菜单卡。
+**两人小灶** 是一个给两个人用的家庭点菜网页。两个人都说「随便」时，就让小饭碗从菜单里挑两道。吃完打个星，下次想吃什么，可以先翻翻你们的好评榜。
 
-**免登录，单机体验。** 人物和历史记录都是示例。页面刷新后恢复初始状态，两台手机打开同一网址不会同步。已保存的菜单卡可以保留。
+> **免登录，单机体验。** 两个人可以在同一台设备上轮流选菜。刷新会恢复示例记录，不同手机暂不实时同步。想把这顿饭留下来，记得先保存菜单卡。
 
-## 先试一顿
+## 从选菜到开饭
 
-1. 选择「今天」和「晚餐」。点 **帮我选**，不满意就换一组。
-2. 点 **生成双人菜单卡**，保存图片发给饭搭子。也可以手选恰好两道未修改的内置菜，点「选好了」后制图。
-3. 点 **加入菜单**，选下厨的人，写口味备注，确认菜单。
-4. 在「饭桌」点 **吃完了**，给菜打星。只有已吃完的餐次会计入常吃榜。
+<p align="center">
+  <a href="preview/select.jpg"><img src="preview/select.jpg" width="30%" alt="第一步，切换到晚餐，从分类中选菜"></a>
+  <a href="preview/random.jpg"><img src="preview/random.jpg" width="30%" alt="第二步，点帮我选，得到豆豉鲮鱼油麦菜和番茄炒蛋"></a>
+  <a href="preview/confirm.jpg"><img src="preview/confirm.jpg" width="30%" alt="第三步，选一起做，备注番茄多留点汤汁，确认菜单"></a>
+</p>
 
-想跟朋友一起玩？同一台手机可以在「我们」点头像轮流选菜。开发者可查看[如何接入独立的多人后端](MULTIPLAYER.md)。
+1. **选一餐**　点午餐或晚餐，从 48 款菜品、主食、甜点、零食和饮料里挑自己喜欢的。
+2. **试试手气**　还没选菜时点「帮我选」。不满意就「换一组」，满意就「加入菜单」。
+3. **约好谁下厨**　可以选「一起做」，再留一句「番茄多留点汤汁，想拌饭」。
 
-## 本地运行与修改
+## 把今晚的菜单发给饭搭子
 
-直接下载并用浏览器打开 [docs/index.html](docs/index.html) 即可离线使用。修改源码再构建时，建议安装 Node.js 22 或 24。
+选好两道未修改的内置菜品，点 **选好了 → 生成双人菜单卡 → 保存图片**。随机推荐页也能直接生成。下图是保存到手机里的成品，昵称、备注和评价都不会写进图片。
+
+<p align="center">
+  <a href="preview/card.png"><img src="preview/card.png" width="344" alt="双人菜单卡成品，豆豉鲮鱼油麦菜配番茄炒蛋"></a>
+  <br>
+  <sub>1080 × 1440 像素 · PNG · 点图查看原图</sub>
+</p>
+
+## 饭后记一笔
+
+<p align="center">
+  <a href="preview/table.jpg"><img src="preview/table.jpg" width="30%" alt="饭桌里查看待开饭的菜单，也可以改菜或取消"></a>
+  <a href="preview/review.jpg"><img src="preview/review.jpg" width="30%" alt="给油麦菜打五星，写一句评价，选一张内置配图"></a>
+  <a href="preview/ranking.jpg"><img src="preview/ranking.jpg" width="30%" alt="按评分、常吃次数或最新评价回顾菜品"></a>
+</p>
+
+在「饭桌」点 **吃完了** 才会记录次数。一顿饭里，同一道菜只计一次。去「评价榜」看看哪道菜分数最高，哪道菜最常上桌。
+
+[看完整图文教程](GUIDE.md) · [在同一台手机上轮流点菜](MULTIPLAYER.md) · [提议下一道菜](https://github.com/Michael-CQU/dinner-for-two/issues)
+
+---
+
+## 运行与开发
+
+只想体验时，[下载单文件网页](https://github.com/Michael-CQU/dinner-for-two/raw/refs/heads/main/docs/index.html) 后用浏览器打开即可。开发者可以用 Node.js 22 或 24 在本地构建。
 
 ```sh
 git clone https://github.com/Michael-CQU/dinner-for-two.git
@@ -35,29 +56,35 @@ npm run build
 npm test
 ```
 
+构建后打开 [docs/index.html](docs/index.html)。这个文件包含 Vue 运行时、样式和菜单插画，可以独立运行。
+
+<details>
+<summary><strong>想换菜品、改界面或设计自己的菜单卡？</strong></summary>
+
 | 想改什么 | 从这里开始 |
 | --- | --- |
-| 菜品、分类、示例记录与统计 | [src/menu.js](src/menu.js) |
-| 点菜、收藏、评价和饭桌 | [src/app.js](src/app.js) |
-| 界面与样式 | [src/view.wxml](src/view.wxml)、[src/style.wxss](src/style.wxss) |
-| 菜单卡的构图、颜色与导出 | [src/card.js](src/card.js) |
-| 插画与打包清单 | [src/img](src/img)、[src/assets.json](src/assets.json) |
-| 网页生成与浏览器适配 | [build.cjs](build.cjs)、[src/mount.js](src/mount.js) |
+| 菜品、分类、示例记录与统计 | [menu.js](src/menu.js) |
+| 点菜、收藏、评价和饭桌 | [app.js](src/app.js) |
+| 界面与样式 | [view.wxml](src/view.wxml)、[style.wxss](src/style.wxss) |
+| 菜单卡的构图、颜色与导出 | [card.js](src/card.js) |
+| 插画与打包清单 | [img](src/img)、[assets.json](src/assets.json) |
+| 网页生成与浏览器适配 | [build.cjs](build.cjs)、[mount.js](src/mount.js) |
 
-构建脚本会把模板编译成 Vue 渲染函数，并将样式、运行时和清单里的图片一起写入单个 HTML。这个仓库可直接部署为普通网页。
+</details>
 
-## 部署自己的副本
+<details>
+<summary><strong>把自己的副本部署到 GitHub Pages</strong></summary>
 
-1. Fork 仓库，按需修改并重新构建，提交源码和最新的 `docs/index.html`。不要把私人资料、密钥或真实照片放进仓库。
-2. 打开仓库的 **Settings → Pages**，选择 **Deploy from a branch → main → /docs → Save**。
-3. 等待 Pages 部署成功。在手机上打开设置页显示的网址，并把副本 README 的演示和下载链接换成自己的地址。详情见 [GitHub Pages 发布说明](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)。
+1. Fork 仓库，按需修改并重新构建，提交源码和最新的 `docs/index.html`。请勿提交私人资料、密钥或真实照片。
+2. 打开 **Settings → Pages**，选择 **Deploy from a branch → main → /docs → Save**。
+3. 部署成功后，在手机上打开设置页显示的网址。把副本中 README 和指南的体验、下载链接换成自己的地址。
 
-## 隐私与反馈
+参考 [GitHub Pages 发布说明](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)。如果想让不同设备同步菜单，请继续阅读[多人同步开发指南](MULTIPLAYER.md)。
 
-单机页面不连接业务服务器，不访问相册，不发送点菜与评价记录。在线访问时，GitHub Pages 会按其[官方说明](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages)记录访问者 IP。也可以下载单文件后离线打开。
+</details>
 
-欢迎用 Issue 分享下一道想加的菜，或附上复现问题的步骤。公开反馈请使用示例资料并遮住个人信息。提交改动前请运行测试，确认离线页面能够独立打开。
+## 隐私与许可
 
-## 授权
-
-本项目代码采用 [MIT 许可](LICENSE)。厨房、人物和菜品使用 AI 生成的示例插画，插画与第三方组件请参阅[素材与第三方许可](NOTICES.md)。
+- **数据**　单机版不访问相册，不上传点菜或评价记录。在线访问时，GitHub Pages 会按其[官方说明](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages)记录访问者 IP。公开反馈请使用示例资料并遮住个人信息。
+- **代码**　采用 [MIT 许可](LICENSE)。提交改动前请运行测试，确认网页仍可离线打开。
+- **插画**　厨房、人物和菜品配图由 AI 生成。插画和第三方组件的使用范围见[素材与第三方许可](NOTICES.md)。

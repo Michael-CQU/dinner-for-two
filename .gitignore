@@ -131,5 +131,17 @@
 !preview/
 !preview/menu.png
 !preview/card.png
+!preview/comments.jpg
+!preview/confirm.jpg
+!preview/edit.jpg
+!preview/header.jpg
+!preview/random.jpg
+!preview/ranking.jpg
+!preview/recipes.jpg
+!preview/review.jpg
+!preview/select.jpg
+!preview/share.jpg
+!preview/table.jpg
+!preview/together.jpg
 !tests/
 !tests/demo.test.cjs
