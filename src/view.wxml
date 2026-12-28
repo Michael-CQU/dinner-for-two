@@ -97,13 +97,14 @@
             <view class="chef row"><image class="small" src="/img/hat.png"/>{{order.chef}}</view>
           </view>
           <view class="meal-foods">
-            <view class="little-card" wx:for="{{order.items}}" wx:key="id" data-act="detail" data-v="{{item.id}}" bindtap="tap">
+            <view class="little-card" wx:for="{{order.items}}" wx:key="id" data-act="detail" data-v="{{item.id}}" data-extra="{{order.done?order.key:''}}" bindtap="tap">
               <image class="little-art" mode="aspectFill" src="{{item.pic}}"/><view class="little-name">{{item.name}}</view>
             </view>
           </view>
           <view wx:if="{{order.note}}" class="note">{{order.note}}</view>
           <view class="row meal-foot">
-            <view class="muted fill">{{names[order.by]}} 点了 {{order.ids.length}} 道菜</view>
+            <view class="muted fill" wx:if="{{order.changed}}">{{order.ids.length?'有未保存的修改':'菜单已清空 · 未保存'}}</view>
+            <view class="muted fill" wx:else>{{names[order.by]}} 点了 {{order.ids.length}} 道菜</view>
             <view wx:if="{{order.done}}" class="sm-button wash row" data-act="pick" data-v="{{order.key}}" bindtap="tap"><image class="small" src="/img/pencil.png"/>评价</view>
             <block wx:else>
               <view class="link" data-act="askDiscard" data-v="{{order.key}}" bindtap="tap">取消</view>
@@ -309,7 +310,7 @@
               <view class="det-like center" data-act="like" data-v="{{detail.id}}" bindtap="tap"><image class="icon" src="/img/{{detail.liked?'hearted':'heart'}}.png"/></view>
             </view>
             <view class="actions row">
-              <view class="minor center" bindtap="tap" data-act="review" data-v="{{detail.id}}">写评价</view>
+              <view class="minor center" bindtap="tap" data-act="review" data-v="{{detail.id}}">{{detailReviewed?'修改评价':'写评价'}}</view>
               <block wx:if="{{!meal.done}}"><view class="primary center" bindtap="tap" data-act="toggle" data-v="{{detail.id}}">{{detail.chosen?'移出':'加入'}}{{dateLabel}}{{slots[slot]}}</view></block>
             </view>
             <view class="sheet-lab">我们的评价 ({{reviews.length}})</view>
@@ -330,7 +331,7 @@
 </view>
           </view>
           <view wx:if="{{popup=='review'}}">
-            <view class="review-top row"><image class="thumb" mode="aspectFill" src="{{detail.pic}}"/><view class="fill"><view class="name">{{detail.name}}</view><view class="hint">{{names[seat]}} 的评价</view></view></view>
+            <view class="review-top row"><image class="thumb" mode="aspectFill" src="{{detail.pic}}"/><view class="fill"><view class="name">{{detail.name}}</view><view class="hint">{{ordered.key?ordered.dateLabel+slots[ordered.slot]+' · ':''}}{{names[seat]}} 的评价</view></view></view>
             <view class="rating row"><view wx:for="{{starList}}" wx:key="*this" class="rate-hit center" data-act="rate" data-v="{{item}}" bindtap="tap"><image class="big-star" src="/img/{{star>=item?'star':'empty'}}.png"/></view><text class="rating-label">{{starsHint[star]}}</text></view>
             <textarea class="input text-input" value="{{rtext}}" maxlength="300" bindinput="onInput" autocomplete="off" data-field="rtext" placeholder="好吃在哪里？下次想试试什么做法？"></textarea>
             <view class="photo-row row">
@@ -345,7 +346,7 @@
           </view>
           <view wx:if="{{popup=='pick'}}">
             <view class="food-line row" wx:for="{{reviewMenu}}" wx:key="id" data-act="review" data-v="{{item.id}}" bindtap="tap">
-              <image class="thumb" mode="aspectFill" src="{{item.pic}}"/><view class="name fill">{{item.name}}</view><text class="muted">写评价</text><image class="small" src="/img/right.png"/>
+              <image class="thumb" mode="aspectFill" src="{{item.pic}}"/><view class="name fill">{{item.name}}</view><text class="muted">{{item.reviewed?'已评价 · 修改':'写评价'}}</text><image class="small" src="/img/right.png"/>
             </view>
             <view class="hint room" wx:if="{{!menu.length}}">先添加一道菜吧</view>
           </view>
@@ -363,9 +364,26 @@
               <view class="explain">在「饭桌」点「吃完了」后才会计入次数，接着可以给菜品打星、写评价。厨房与菜品插画由 AI 生成。</view>
               <view class="primary center" bindtap="tap" data-act="close" >知道啦</view>
           </view>
-          <view class="confirm" wx:if="{{popup=='finish'}}"><image class="ask-pic" src="/img/mascot.png"/><view class="confirm-copy">确认后，这顿里的每道菜都会记为吃过 1 次，还可以给大厨写评价。</view><view class="actions row"><view class="minor center" bindtap="tap" data-act="close" >再想想</view><view class="primary center" bindtap="tap" data-act="finish" >吃完了</view></view></view>
+          <view class="confirm" wx:if="{{popup=='finish'}}">
+            <image class="ask-pic" src="/img/mascot.png"/>
+            <block wx:if="{{finishChanged}}">
+              <view class="confirm-copy" wx:if="{{ordered.items.length}}">这顿有未保存的修改。确认后会保存新菜单，下面每道菜都记为吃过 1 次。</view>
+              <view class="confirm-copy" wx:else>你移除了所有菜品，先选好菜再记餐吧。</view>
+              <view class="note" wx:if="{{ordered.items.length}}">
+                <view>{{ordered.dateLabel}}{{slots[ordered.slot]}} · {{ordered.chef}}</view>
+                <text wx:for="{{ordered.items}}" wx:key="id">{{index?'、':''}}{{item.name}}</text>
+                <view wx:if="{{ordered.note}}">{{ordered.note}}</view>
+              </view>
+            </block>
+            <view class="confirm-copy" wx:else>确认后，这顿里的每道菜都会记为吃过 1 次，还可以给大厨写评价。</view>
+            <view class="actions row">
+              <view class="minor center" bindtap="tap" data-act="close">再想想</view>
+              <view wx:if="{{finishChanged && !ordered.items.length}}" class="primary center" bindtap="tap" data-act="plan" data-v="{{ordered.date}}" data-extra="{{ordered.slot}}">继续选菜</view>
+              <view wx:else class="primary center" bindtap="tap" data-act="finish">{{finishChanged?'保存并记餐':'吃完了'}}</view>
+            </view>
+          </view>
           <view class="confirm" wx:if="{{popup=='discard'}}"><image class="ask-pic" src="/img/mascot.png"/><view class="confirm-copy">这顿饭会从待开饭列表中移除，吃过的次数不变。</view><view class="actions row"><view class="minor center" bindtap="tap" data-act="close" >再想想</view><view class="primary center" bindtap="tap" data-act="discard" >取消安排</view></view></view>
-          <view class="confirm" wx:if="{{popup=='clean'}}"><image class="ask-pic" src="/img/mascot.png"/><view class="confirm-copy">只清除内置的示例餐次和评价。保留菜谱、收藏和你们自己的记录。</view><view class="actions row"><view class="minor center" bindtap="tap" data-act="close" >再想想</view><view class="primary center" bindtap="tap" data-act="clean" >清除示例</view></view></view>
+          <view class="confirm" wx:if="{{popup=='clean'}}"><image class="ask-pic" src="/img/mascot.png"/><view class="confirm-copy">只清除内置的示例餐次和评价。你们的菜谱、收藏、点菜草稿和记录都会保留。</view><view class="actions row"><view class="minor center" bindtap="tap" data-act="close" >再想想</view><view class="primary center" bindtap="tap" data-act="clean" >清除示例</view></view></view>
           <view class="confirm" wx:if="{{popup=='remove'}}"><image class="ask-pic" src="/img/mascot.png"/><view class="confirm-copy">移除后将从菜谱和收藏中消失。有饭桌或评价记录的菜会保留。</view><view class="actions row"><view class="minor center" bindtap="tap" data-act="back" >再想想</view><view class="primary center" bindtap="tap" data-act="remove" >确认移除</view></view></view>
           <view class="confirm" wx:if="{{popup=='dropReview'}}"><image class="ask-pic" src="/img/mascot.png"/><view class="confirm-copy">删除后，菜品的平均分会重新计算。</view><view class="actions row"><view class="minor center" bindtap="tap" data-act="close" >再想想</view><view class="primary center" bindtap="tap" data-act="deleteReview" >删除评价</view></view></view>
           <view wx:if="{{popup=='done'}}"><view class="explain">这顿已经记过次数了。你可以到饭桌查看记录，或为下一餐选菜。</view><view class="actions row"><view class="minor center" bindtap="tap" data-act="new" >下一餐</view><view class="primary center" bindtap="tap" data-act="history" >查看饭桌</view></view></view>

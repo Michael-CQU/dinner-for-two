@@ -586,7 +586,7 @@ function init() {
   return {
     tab:0, date:M.day(),slot:new Date().getHours()<14?0:1, cat:0, sort:0, search:false, query:'',
     popup:'', board:0, rank:0, detailId:'', reviewId:'', editId:'', form:{}, note:'',cook:2,
-    orderKey:'',viewPhoto:'',returnTo:'',choice:[],star:5,rtext:'',rphotos:[], selected:'', jump:0
+    orderKey:'',viewPhoto:'',returnTo:'',choice:[],star:5,rtext:'',rphotos:[],jump:0
   }
 }
 const page = {
@@ -613,14 +613,20 @@ const page = {
     this.setData({toast})
     this.timer=setTimeout(()=>this.setData({toast:''}),2200)
   },
-  draft() {
-    const key=this.s.date+'-'+this.s.slot
+  draft(key=this.s.date+'-'+this.s.slot) {
     const m=this.db.meals.find(o=>o.key===key)
     // 草稿仅存在当前页面。
     if(!this.drafts[key])this.drafts[key]={ids:(m&&m.ids||[]).slice(),cook:m?m.cook:2,note:m?m.note:''}
     const draft=this.drafts[key]
     draft.ids=draft.ids.filter(id=>this.db.menu.some(d=>d.id===id))
     return {key,m,draft}
+  },
+  // 饭桌可能在确认另一餐，始终按目标餐次查草稿。
+  changesFor(meal){
+    if(meal.done||!this.drafts[meal.key])return
+    const {ids,cook,note}=this.draft(meal.key).draft
+    if(cook===meal.cook&&safe(note)===meal.note&&ids.length===meal.ids.length&&ids.every((id,i)=>id===meal.ids[i]))return
+    return {ids:ids.slice(),cook,note:safe(note)}
   },
   changePicks(ids,after){
     this.draft().draft.ids=ids
@@ -642,24 +648,39 @@ const page = {
     if(s.sort===3)list.sort((a,b)=>b.count-a.count)
     const rankList=s.rank===1 ? menu.filter(d=>d.count>0).sort((a,b)=>b.count-a.count||b.score-a.score)
       :menu.filter(d=>d.rated).sort((a,b)=>b.score-a.score||b.rated-a.rated||b.count-a.count)
-    const reviewItems=db.reviews.map(r=>Object.assign({},r,{dishName:lookup[r.dish]&&lookup[r.dish].name,author:db.names[r.by],dateLabel:format(r.date),mine:this.seat===r.by&&!r.demo}))
+    const reviewItems=db.reviews.map(r=>{
+      const meal=r.mealKey&&db.meals.find(m=>m.key===r.mealKey)
+      const dateLabel=meal?format(meal.date)+' · '+slots[meal.slot]:format(r.date)
+      return Object.assign({},r,{dishName:lookup[r.dish]&&lookup[r.dish].name,author:db.names[r.by],dateLabel,mine:this.seat===r.by&&!r.demo})
+    })
     const done=db.meals.filter(o=>o.done).length
-    const current=db.meals.filter(o=>o.done===!!s.board).sort((a,b)=>(s.board?-1:1)*a.key.localeCompare(b.key))
-      .map(o=>Object.assign({},o,{dateLabel:M.label(o.date),md:format(o.date),canFinish:o.date<=M.day(),items:dishes(o.ids),chef:o.cook===2?'一起做':db.names[o.cook]+'下厨'}))
+    const presentMeal=meal=>{
+      const changes=this.changesFor(meal)
+      const o=Object.assign({},meal,changes)
+      return Object.assign(o,{changed:!!changes,dateLabel:M.label(o.date),md:format(o.date),canFinish:o.date<=M.day(),items:dishes(o.ids),chef:o.cook===2?'一起做':db.names[o.cook]+'下厨'})
+    }
+    const current=db.meals.filter(o=>o.done===!!s.board).sort((a,b)=>(s.board?-1:1)*a.key.localeCompare(b.key)).map(presentMeal)
     const detail=lookup[s.detailId]||{}
     const reviews=s.popup==='detail'?reviewItems.filter(r=>r.dish===detail.id):s.tab===2&&s.rank===2?reviewItems:[]
-    const ordered=db.meals.find(o=>o.key===s.orderKey)
-    const title=s.popup==='editor'&&s.editId?'编辑菜品':titles[s.popup]||''
+    const target=db.meals.find(o=>o.key===s.orderKey)
+    const ordered=target&&presentMeal(target)
+    const finishChanged=s.popup==='finish'&&!!ordered&&ordered.changed
+    const reviewMenu=s.popup==='pick'?(ordered?ordered.items:menu).map(d=>
+      Object.assign({},d,{reviewed:!!this.myReview(d.id,this.reviewKey(d.id))})):[]
+    let title=titles[s.popup]||''
+    if(s.popup==='editor'&&s.editId)title='编辑菜品'
+    if(s.popup==='review'&&s.reviewId)title='修改评价'
+    if(finishChanged)title=ordered.ids.length?'保存修改并记餐？':'这顿还没有菜'
     this.setData(Object.assign({},s,{
       canExport:canMakeCard(s.popup==='random'?s.choice:draft.ids,lookup),
       title,menu,list,rankList,detail,reviews,loaded:true,days:M.days(),dateLabel:M.label(s.date),
       boardList:current, planCount:db.meals.length-done,doneCount:done,reviewCount:db.reviews.length,
       hasDemo:db.meals.some(o=>o.demo)||db.reviews.some(r=>r.demo), dishCount:menu.length,
       names:db.names,seat:this.seat,
-      meal:m||{},mealItems:ordered?dishes(ordered.ids):[],cart:dishes(draft.ids),cartSize:draft.ids.length,
+      meal:m||{},ordered:ordered||{},finishChanged,cart:dishes(draft.ids),cartSize:draft.ids.length,
       cook:draft.cook,note:draft.note,cooks:db.names.concat(['一起做']),dateKey:key,randomItems:dishes(s.choice),
       header:['', '我们的饭桌','美味评价榜','两人小灶'][s.tab],
-      reviewMenu:s.selected&&ordered?dishes(ordered.ids):menu,
+      reviewMenu,detailReviewed:s.popup==='detail'&&!!this.myReview(detail.id,this.reviewKey(detail.id)),
       categoryLabel:s.search?'搜索结果':s.cat===0?'全部菜品':s.cat===1?'我的收藏':M.categories[s.cat],
       pending:db.meals.filter(o=>!o.done).length, reviewDraft:s.rphotos, mealLabel:M.label(s.date)+' · '+slots[s.slot],
       editPic:s.form.photo||s.form.pic||'/img/mascot.png'
@@ -678,7 +699,7 @@ const page = {
     if(this.s.popup==='remove')return this.open('editor')
     this.close()
   },
-  close(){this.s.popup='';this.s.viewPhoto='';this.s.returnTo='';this.draw()},
+  close(){this.s.popup='';this.s.viewPhoto='';this.s.returnTo='';this.s.orderKey='';this.draw()},
   refreshList(){
     this.s.jump=this.s.jump===0?0.1:0
     this.draw()
@@ -696,9 +717,24 @@ const page = {
     this.s.choice=b?[a.id,b.id]:[a.id]
     this.open('random')
   },
+  // 从饭桌进入时指定餐次。其他入口优先关联最近吃过的这道菜，没吃过则单独评价。
+  reviewKey(dish){
+    let latest=''
+    for(const meal of this.db.meals){
+      if(!meal.done||!meal.ids.includes(dish))continue
+      if(meal.key===this.s.orderKey)return meal.key
+      if(!meal.demo&&meal.key>latest)latest=meal.key
+    }
+    return latest
+  },
+  myReview(dish,mealKey){
+    return this.db.reviews.find(r=>!r.demo&&r.by===this.seat&&r.dish===dish&&(r.mealKey||'')===mealKey)
+  },
   review(dish,id){
-    const r=id&&this.db.reviews.find(x=>x.id===id&&x.by===this.seat&&!x.demo)
-    Object.assign(this.s,{detailId:dish,reviewId:r?r.id:'',rphotos:r?r.photos.slice():[],rtext:r?r.text:'',star:r?r.stars:5})
+    const mealKey=this.reviewKey(dish)
+    const r=id?this.db.reviews.find(x=>x.id===id&&x.dish===dish&&x.by===this.seat&&!x.demo):this.myReview(dish,mealKey)
+    if(id&&!r)return this.say('这条评价无法修改')
+    Object.assign(this.s,{orderKey:r?r.mealKey||'':mealKey,detailId:dish,reviewId:r?r.id:'',rphotos:r?r.photos.slice():[],rtext:r?r.text:'',star:r?r.stars:5})
     this.open('review')
   },
   addPhoto(target){
@@ -726,7 +762,7 @@ const page = {
       }
       case 'back':return this.back()
       case 'tab':
-        Object.assign(s,{tab:+v,popup:'',search:false,query:'',selected:'',returnTo:''})
+        Object.assign(s,{tab:+v,popup:'',search:false,query:'',orderKey:'',returnTo:''})
         break
       case 'close':return this.close()
       case 'open':return this.open(val)
@@ -743,7 +779,7 @@ const page = {
       case 'toggle':
         if(m&&m.done)return this.open('done')
         return this.changePicks(draft.ids.includes(val)?draft.ids.filter(x=>x!==val):draft.ids.concat([val]),()=>{if(s.popup==='detail')s.popup=''})
-      case 'detail':s.detailId=val;s.returnTo='';return this.open('detail')
+      case 'detail':s.detailId=val;s.orderKey=extra||'';s.returnTo='';return this.open('detail')
       case 'basket':
         if(m&&m.done){s.tab=1;s.board=1;s.popup='';break}
         if(!draft.ids.length&&!m)return this.roll()
@@ -775,16 +811,18 @@ const page = {
       case 'finish':{
         const meal=db.meals.find(o=>o.key===s.orderKey)
         if(!meal||meal.done||meal.date>M.day())return this.say('这顿暂时无法完成')
+        const changes=this.changesFor(meal)
+        if(!(changes||meal).ids.length)return this.say('请先选菜')
         return this.save(next=>{
-          next.meals.find(o=>o.key===s.orderKey).done=true
-        },()=>{delete this.drafts[s.orderKey];s.board=1;s.popup='pick';s.selected=s.orderKey},'已记入吃过的次数')
+          Object.assign(next.meals.find(o=>o.key===meal.key),changes,{done:true})
+        },()=>{delete this.drafts[meal.key];s.board=1;s.popup='pick'},'已记入吃过的次数')
       }
       case 'askDiscard':s.orderKey=val||key;return this.open('discard')
       case 'discard':
         return this.save(next=>{next.meals=next.meals.filter(o=>o.key!==s.orderKey||o.done)},
           ()=>{delete this.drafts[s.orderKey];s.popup=''},'已取消安排')
       case 'rank':s.rank=+v;break
-      case 'pick':s.orderKey=v?val:'';s.selected=s.orderKey;return this.open('pick')
+      case 'pick':s.orderKey=v?val:'';return this.open('pick')
       case 'review':return this.review(val,extra)
       case 'rate':s.star=+v;break
       case 'photo':return this.addPhoto(val)
@@ -793,7 +831,8 @@ const page = {
       case 'unzoom':s.viewPhoto='';break
       case 'publish':{
         if(!safe(s.rtext)&&!s.rphotos.length)return this.say('写两句或添一张示例图吧')
-        const r={id:s.reviewId||M.id(),dish:s.detailId,date:M.day(),by:seat,text:safe(s.rtext),stars:s.star,photos:s.rphotos.slice()}
+        const existing=this.myReview(s.detailId,s.orderKey)
+        const r={id:existing?existing.id:M.id(),mealKey:s.orderKey,dish:s.detailId,date:M.day(),by:seat,text:safe(s.rtext),stars:s.star,photos:s.rphotos.slice()}
         return this.save(next=>{next.reviews=[r].concat(next.reviews.filter(x=>x.id!==r.id))},
           ()=>{s.popup='detail'},'评价已保存')
       }
@@ -829,7 +868,10 @@ const page = {
         if(!aliases[0]||!aliases[1]||aliases[0]===aliases[1])return this.say('请填写两个不同的昵称')
         return this.save(next=>{next.names=aliases},()=>{s.popup=''},'昵称已保存')
       }
-      case 'clean':return this.save(stripSamples,()=>{s.popup='';this.drafts={}},'已清除示例餐次和评价')
+      case 'clean':return this.save(stripSamples,()=>{
+        for(const meal of db.meals)if(meal.demo)delete this.drafts[meal.key]
+        s.popup='';s.orderKey=''
+      },'已清除示例餐次和评价')
     }
     this.draw()
   }
@@ -1111,7 +1153,7 @@ const _hoisted_93 = {
 const _hoisted_94 = { class: "chef row" }
 const _hoisted_95 = ["src"]
 const _hoisted_96 = { class: "meal-foods" }
-const _hoisted_97 = ["data-v", "onClick"]
+const _hoisted_97 = ["data-v", "data-extra", "onClick"]
 const _hoisted_98 = ["src"]
 const _hoisted_99 = { class: "little-name" }
 const _hoisted_100 = {
@@ -1119,374 +1161,400 @@ const _hoisted_100 = {
   class: "note"
 }
 const _hoisted_101 = { class: "row meal-foot" }
-const _hoisted_102 = { class: "muted fill" }
-const _hoisted_103 = ["data-v", "onClick"]
-const _hoisted_104 = ["src"]
-const _hoisted_105 = ["data-v", "onClick"]
-const _hoisted_106 = ["data-v", "data-extra", "onClick"]
-const _hoisted_107 = ["data-v", "onClick"]
-const _hoisted_108 = {
+const _hoisted_102 = {
+  key: 0,
+  class: "muted fill"
+}
+const _hoisted_103 = {
+  key: 1,
+  class: "muted fill"
+}
+const _hoisted_104 = ["data-v", "onClick"]
+const _hoisted_105 = ["src"]
+const _hoisted_106 = ["data-v", "onClick"]
+const _hoisted_107 = ["data-v", "data-extra", "onClick"]
+const _hoisted_108 = ["data-v", "onClick"]
+const _hoisted_109 = {
   key: 1,
   class: "sec-body column fill"
 }
-const _hoisted_109 = { class: "switcher row" }
-const _hoisted_110 = ["data-v", "onClick"]
-const _hoisted_111 = ["onClick"]
-const _hoisted_112 = ["src"]
-const _hoisted_113 = {
+const _hoisted_110 = { class: "switcher row" }
+const _hoisted_111 = ["data-v", "onClick"]
+const _hoisted_112 = ["onClick"]
+const _hoisted_113 = ["src"]
+const _hoisted_114 = {
   class: "feed fill",
   "data-scroll": "1"
 }
-const _hoisted_114 = {
+const _hoisted_115 = {
   key: 0,
   class: "panel rankings"
 }
-const _hoisted_115 = ["data-v", "onClick"]
-const _hoisted_116 = ["src"]
-const _hoisted_117 = { class: "fill" }
-const _hoisted_118 = { class: "name ellipsis" }
-const _hoisted_119 = {
-  key: 0,
-  class: "rank-info"
-}
+const _hoisted_116 = ["data-v", "onClick"]
+const _hoisted_117 = ["src"]
+const _hoisted_118 = { class: "fill" }
+const _hoisted_119 = { class: "name ellipsis" }
 const _hoisted_120 = {
-  key: 1,
+  key: 0,
   class: "rank-info"
 }
 const _hoisted_121 = {
+  key: 1,
+  class: "rank-info"
+}
+const _hoisted_122 = {
   key: 0,
   class: "rank-value row"
 }
-const _hoisted_122 = ["src"]
-const _hoisted_123 = {
+const _hoisted_123 = ["src"]
+const _hoisted_124 = {
   key: 1,
   class: "rank-value row"
 }
-const _hoisted_124 = { key: 0 }
-const _hoisted_125 = { class: "empty" }
-const _hoisted_126 = ["src"]
-const _hoisted_127 = { class: "em-title" }
-const _hoisted_128 = { class: "hint" }
-const _hoisted_129 = {
+const _hoisted_125 = { key: 0 }
+const _hoisted_126 = { class: "empty" }
+const _hoisted_127 = ["src"]
+const _hoisted_128 = { class: "em-title" }
+const _hoisted_129 = { class: "hint" }
+const _hoisted_130 = {
   key: 1,
   class: "post-feed"
 }
-const _hoisted_130 = { class: "post" }
-const _hoisted_131 = { class: "row" }
-const _hoisted_132 = ["src"]
-const _hoisted_133 = { class: "fill" }
-const _hoisted_134 = { class: "row" }
-const _hoisted_135 = { class: "author" }
-const _hoisted_136 = { class: "stars" }
-const _hoisted_137 = ["src"]
-const _hoisted_138 = { class: "post-time" }
-const _hoisted_139 = ["data-v", "onClick"]
-const _hoisted_140 = ["src"]
-const _hoisted_141 = ["data-v", "data-extra", "onClick"]
-const _hoisted_142 = ["src"]
-const _hoisted_143 = {
+const _hoisted_131 = { class: "post" }
+const _hoisted_132 = { class: "row" }
+const _hoisted_133 = ["src"]
+const _hoisted_134 = { class: "fill" }
+const _hoisted_135 = { class: "row" }
+const _hoisted_136 = { class: "author" }
+const _hoisted_137 = { class: "stars" }
+const _hoisted_138 = ["src"]
+const _hoisted_139 = { class: "post-time" }
+const _hoisted_140 = ["data-v", "onClick"]
+const _hoisted_141 = ["src"]
+const _hoisted_142 = ["data-v", "data-extra", "onClick"]
+const _hoisted_143 = ["src"]
+const _hoisted_144 = {
   key: 0,
   class: "ptext"
 }
-const _hoisted_144 = {
+const _hoisted_145 = {
   key: 1,
   class: "photo-row row"
 }
-const _hoisted_145 = ["src", "data-v", "onClick"]
-const _hoisted_146 = { key: 0 }
-const _hoisted_147 = { class: "empty" }
-const _hoisted_148 = ["src"]
-const _hoisted_149 = {
+const _hoisted_146 = ["src", "data-v", "onClick"]
+const _hoisted_147 = { key: 0 }
+const _hoisted_148 = { class: "empty" }
+const _hoisted_149 = ["src"]
+const _hoisted_150 = {
   key: 2,
   class: "profile feed fill",
   "data-scroll": "1"
 }
-const _hoisted_150 = { class: "panel couple" }
-const _hoisted_151 = { class: "pair row" }
-const _hoisted_152 = ["onClick"]
-const _hoisted_153 = ["src"]
-const _hoisted_154 = {
+const _hoisted_151 = { class: "panel couple" }
+const _hoisted_152 = { class: "pair row" }
+const _hoisted_153 = ["onClick"]
+const _hoisted_154 = ["src"]
+const _hoisted_155 = {
   key: 0,
   class: "me-flag"
 }
-const _hoisted_155 = ["src"]
-const _hoisted_156 = ["onClick"]
-const _hoisted_157 = ["src"]
-const _hoisted_158 = {
+const _hoisted_156 = ["src"]
+const _hoisted_157 = ["onClick"]
+const _hoisted_158 = ["src"]
+const _hoisted_159 = {
   key: 0,
   class: "me-flag"
 }
-const _hoisted_159 = { class: "stats row" }
-const _hoisted_160 = ["onClick"]
-const _hoisted_161 = { class: "num" }
-const _hoisted_162 = ["onClick"]
-const _hoisted_163 = { class: "num" }
-const _hoisted_164 = ["onClick"]
-const _hoisted_165 = { class: "num" }
-const _hoisted_166 = { class: "panel block-list" }
-const _hoisted_167 = ["onClick"]
-const _hoisted_168 = ["src"]
+const _hoisted_160 = { class: "stats row" }
+const _hoisted_161 = ["onClick"]
+const _hoisted_162 = { class: "num" }
+const _hoisted_163 = ["onClick"]
+const _hoisted_164 = { class: "num" }
+const _hoisted_165 = ["onClick"]
+const _hoisted_166 = { class: "num" }
+const _hoisted_167 = { class: "panel block-list" }
+const _hoisted_168 = ["onClick"]
 const _hoisted_169 = ["src"]
-const _hoisted_170 = ["onClick"]
-const _hoisted_171 = ["src"]
+const _hoisted_170 = ["src"]
+const _hoisted_171 = ["onClick"]
 const _hoisted_172 = ["src"]
-const _hoisted_173 = ["onClick"]
-const _hoisted_174 = ["src"]
+const _hoisted_173 = ["src"]
+const _hoisted_174 = ["onClick"]
 const _hoisted_175 = ["src"]
-const _hoisted_176 = ["onClick"]
-const _hoisted_177 = ["src"]
+const _hoisted_176 = ["src"]
+const _hoisted_177 = ["onClick"]
 const _hoisted_178 = ["src"]
-const _hoisted_179 = {
+const _hoisted_179 = ["src"]
+const _hoisted_180 = {
   key: 0,
   class: "hint"
 }
-const _hoisted_180 = { class: "bottom row" }
-const _hoisted_181 = ["data-v", "onClick"]
-const _hoisted_182 = { class: "nav-wrap" }
-const _hoisted_183 = ["src"]
-const _hoisted_184 = {
+const _hoisted_181 = { class: "bottom row" }
+const _hoisted_182 = ["data-v", "onClick"]
+const _hoisted_183 = { class: "nav-wrap" }
+const _hoisted_184 = ["src"]
+const _hoisted_185 = {
   key: 0,
   class: "red-dot"
 }
-const _hoisted_185 = {
+const _hoisted_186 = {
   key: 2,
   class: "shade recipe-shade"
 }
-const _hoisted_186 = { class: "recipe-head row" }
-const _hoisted_187 = ["onClick"]
-const _hoisted_188 = ["src"]
-const _hoisted_189 = { class: "recipe-caption fill" }
-const _hoisted_190 = { class: "recipe-right" }
-const _hoisted_191 = ["onClick"]
-const _hoisted_192 = ["src"]
-const _hoisted_193 = { class: "recipe-tools row" }
-const _hoisted_194 = { class: "fill row recipe-total" }
-const _hoisted_195 = ["src"]
-const _hoisted_196 = ["onClick"]
-const _hoisted_197 = ["src"]
-const _hoisted_198 = {
+const _hoisted_187 = { class: "recipe-head row" }
+const _hoisted_188 = ["onClick"]
+const _hoisted_189 = ["src"]
+const _hoisted_190 = { class: "recipe-caption fill" }
+const _hoisted_191 = { class: "recipe-right" }
+const _hoisted_192 = ["onClick"]
+const _hoisted_193 = ["src"]
+const _hoisted_194 = { class: "recipe-tools row" }
+const _hoisted_195 = { class: "fill row recipe-total" }
+const _hoisted_196 = ["src"]
+const _hoisted_197 = ["onClick"]
+const _hoisted_198 = ["src"]
+const _hoisted_199 = {
   class: "recipe-scroll fill",
   "data-scroll": "1"
 }
-const _hoisted_199 = {
+const _hoisted_200 = {
   key: 0,
   class: "recipe-list"
 }
-const _hoisted_200 = ["data-v", "onClick", "aria-label"]
-const _hoisted_201 = ["src"]
-const _hoisted_202 = { class: "fill" }
-const _hoisted_203 = { class: "name ellipsis" }
-const _hoisted_204 = { class: "recipe-meta ellipsis" }
-const _hoisted_205 = { class: "row recipe-edit" }
-const _hoisted_206 = ["src"]
-const _hoisted_207 = { key: 1 }
-const _hoisted_208 = { class: "empty" }
-const _hoisted_209 = ["src"]
-const _hoisted_210 = {
+const _hoisted_201 = ["data-v", "onClick", "aria-label"]
+const _hoisted_202 = ["src"]
+const _hoisted_203 = { class: "fill" }
+const _hoisted_204 = { class: "name ellipsis" }
+const _hoisted_205 = { class: "recipe-meta ellipsis" }
+const _hoisted_206 = { class: "row recipe-edit" }
+const _hoisted_207 = ["src"]
+const _hoisted_208 = { key: 1 }
+const _hoisted_209 = { class: "empty" }
+const _hoisted_210 = ["src"]
+const _hoisted_211 = {
   class: "recipe-scroll fill",
   "data-scroll": "1"
 }
-const _hoisted_211 = { class: "recipe-form" }
-const _hoisted_212 = { class: "recipe-card" }
-const _hoisted_213 = { class: "row" }
-const _hoisted_214 = ["onClick"]
-const _hoisted_215 = ["src"]
-const _hoisted_216 = { class: "photo-label row" }
-const _hoisted_217 = ["src"]
-const _hoisted_218 = { class: "fill" }
-const _hoisted_219 = ["onInput", "value"]
-const _hoisted_220 = { class: "recipe-chips" }
-const _hoisted_221 = ["data-v", "onClick"]
-const _hoisted_222 = ["src"]
-const _hoisted_223 = { class: "input row recipe-time" }
-const _hoisted_224 = ["onInput", "value"]
+const _hoisted_212 = { class: "recipe-form" }
+const _hoisted_213 = { class: "recipe-card" }
+const _hoisted_214 = { class: "row" }
+const _hoisted_215 = ["onClick"]
+const _hoisted_216 = ["src"]
+const _hoisted_217 = { class: "photo-label row" }
+const _hoisted_218 = ["src"]
+const _hoisted_219 = { class: "fill" }
+const _hoisted_220 = ["onInput", "value"]
+const _hoisted_221 = { class: "recipe-chips" }
+const _hoisted_222 = ["data-v", "onClick"]
+const _hoisted_223 = ["src"]
+const _hoisted_224 = { class: "input row recipe-time" }
 const _hoisted_225 = ["onInput", "value"]
-const _hoisted_226 = { class: "recipe-actions row" }
-const _hoisted_227 = ["onClick"]
-const _hoisted_228 = ["src"]
-const _hoisted_229 = ["onClick"]
+const _hoisted_226 = ["onInput", "value"]
+const _hoisted_227 = { class: "recipe-actions row" }
+const _hoisted_228 = ["onClick"]
+const _hoisted_229 = ["src"]
 const _hoisted_230 = ["onClick"]
 const _hoisted_231 = ["onClick"]
-const _hoisted_232 = { class: "sheet-head row" }
-const _hoisted_233 = { class: "fill" }
-const _hoisted_234 = ["onClick"]
-const _hoisted_235 = ["src"]
-const _hoisted_236 = {
+const _hoisted_232 = ["onClick"]
+const _hoisted_233 = { class: "sheet-head row" }
+const _hoisted_234 = { class: "fill" }
+const _hoisted_235 = ["onClick"]
+const _hoisted_236 = ["src"]
+const _hoisted_237 = {
   class: "sheet-body",
   "data-scroll": "1"
 }
-const _hoisted_237 = { class: "sheet-in" }
-const _hoisted_238 = { key: 0 }
-const _hoisted_239 = ["data-v", "onClick"]
-const _hoisted_240 = { key: 1 }
-const _hoisted_241 = ["data-v", "onClick"]
-const _hoisted_242 = { class: "fill" }
-const _hoisted_243 = { class: "muted" }
-const _hoisted_244 = { key: 2 }
-const _hoisted_245 = { class: "sheet-lab row" }
-const _hoisted_246 = ["src"]
-const _hoisted_247 = { class: "muted" }
-const _hoisted_248 = { class: "food-line row" }
-const _hoisted_249 = ["src"]
-const _hoisted_250 = { class: "name fill" }
-const _hoisted_251 = ["data-v", "onClick"]
-const _hoisted_252 = ["src"]
-const _hoisted_253 = ["onClick"]
-const _hoisted_254 = ["src"]
-const _hoisted_255 = ["onClick"]
-const _hoisted_256 = ["src"]
-const _hoisted_257 = { class: "chips row" }
-const _hoisted_258 = ["data-v", "onClick"]
-const _hoisted_259 = ["value", "onInput"]
-const _hoisted_260 = { class: "actions row" }
-const _hoisted_261 = ["onClick"]
+const _hoisted_238 = { class: "sheet-in" }
+const _hoisted_239 = { key: 0 }
+const _hoisted_240 = ["data-v", "onClick"]
+const _hoisted_241 = { key: 1 }
+const _hoisted_242 = ["data-v", "onClick"]
+const _hoisted_243 = { class: "fill" }
+const _hoisted_244 = { class: "muted" }
+const _hoisted_245 = { key: 2 }
+const _hoisted_246 = { class: "sheet-lab row" }
+const _hoisted_247 = ["src"]
+const _hoisted_248 = { class: "muted" }
+const _hoisted_249 = { class: "food-line row" }
+const _hoisted_250 = ["src"]
+const _hoisted_251 = { class: "name fill" }
+const _hoisted_252 = ["data-v", "onClick"]
+const _hoisted_253 = ["src"]
+const _hoisted_254 = ["onClick"]
+const _hoisted_255 = ["src"]
+const _hoisted_256 = ["onClick"]
+const _hoisted_257 = ["src"]
+const _hoisted_258 = { class: "chips row" }
+const _hoisted_259 = ["data-v", "onClick"]
+const _hoisted_260 = ["value", "onInput"]
+const _hoisted_261 = { class: "actions row" }
 const _hoisted_262 = ["onClick"]
-const _hoisted_263 = ["onClick", "data-v"]
-const _hoisted_264 = { key: 3 }
-const _hoisted_265 = { class: "random-head" }
-const _hoisted_266 = { class: "row random-set" }
-const _hoisted_267 = { class: "lucky" }
-const _hoisted_268 = ["src"]
-const _hoisted_269 = { class: "name" }
-const _hoisted_270 = { class: "row actions" }
-const _hoisted_271 = ["onClick"]
+const _hoisted_263 = ["onClick"]
+const _hoisted_264 = ["onClick", "data-v"]
+const _hoisted_265 = { key: 3 }
+const _hoisted_266 = { class: "random-head" }
+const _hoisted_267 = { class: "row random-set" }
+const _hoisted_268 = { class: "lucky" }
+const _hoisted_269 = ["src"]
+const _hoisted_270 = { class: "name" }
+const _hoisted_271 = { class: "row actions" }
 const _hoisted_272 = ["onClick"]
 const _hoisted_273 = ["onClick"]
-const _hoisted_274 = ["src"]
-const _hoisted_275 = { key: 4 }
-const _hoisted_276 = { class: "detail-card row" }
-const _hoisted_277 = ["src"]
-const _hoisted_278 = { class: "fill" }
-const _hoisted_279 = { class: "det-name" }
-const _hoisted_280 = { class: "hint" }
-const _hoisted_281 = { class: "dish-score row" }
-const _hoisted_282 = ["src"]
-const _hoisted_283 = { class: "points" }
-const _hoisted_284 = ["data-v", "onClick"]
-const _hoisted_285 = ["src"]
-const _hoisted_286 = { class: "actions row" }
-const _hoisted_287 = ["onClick", "data-v"]
+const _hoisted_274 = ["onClick"]
+const _hoisted_275 = ["src"]
+const _hoisted_276 = { key: 4 }
+const _hoisted_277 = { class: "detail-card row" }
+const _hoisted_278 = ["src"]
+const _hoisted_279 = { class: "fill" }
+const _hoisted_280 = { class: "det-name" }
+const _hoisted_281 = { class: "hint" }
+const _hoisted_282 = { class: "dish-score row" }
+const _hoisted_283 = ["src"]
+const _hoisted_284 = { class: "points" }
+const _hoisted_285 = ["data-v", "onClick"]
+const _hoisted_286 = ["src"]
+const _hoisted_287 = { class: "actions row" }
 const _hoisted_288 = ["onClick", "data-v"]
-const _hoisted_289 = { class: "sheet-lab" }
-const _hoisted_290 = {
+const _hoisted_289 = ["onClick", "data-v"]
+const _hoisted_290 = { class: "sheet-lab" }
+const _hoisted_291 = {
   key: 0,
   class: "hint room"
 }
-const _hoisted_291 = { class: "post" }
-const _hoisted_292 = { class: "row" }
-const _hoisted_293 = ["src"]
-const _hoisted_294 = { class: "fill" }
-const _hoisted_295 = { class: "row" }
-const _hoisted_296 = { class: "author" }
-const _hoisted_297 = { class: "stars" }
-const _hoisted_298 = ["src"]
-const _hoisted_299 = { class: "post-time" }
-const _hoisted_300 = ["data-v", "onClick"]
-const _hoisted_301 = ["src"]
-const _hoisted_302 = ["data-v", "data-extra", "onClick"]
-const _hoisted_303 = ["src"]
-const _hoisted_304 = {
+const _hoisted_292 = { class: "post" }
+const _hoisted_293 = { class: "row" }
+const _hoisted_294 = ["src"]
+const _hoisted_295 = { class: "fill" }
+const _hoisted_296 = { class: "row" }
+const _hoisted_297 = { class: "author" }
+const _hoisted_298 = { class: "stars" }
+const _hoisted_299 = ["src"]
+const _hoisted_300 = { class: "post-time" }
+const _hoisted_301 = ["data-v", "onClick"]
+const _hoisted_302 = ["src"]
+const _hoisted_303 = ["data-v", "data-extra", "onClick"]
+const _hoisted_304 = ["src"]
+const _hoisted_305 = {
   key: 0,
   class: "ptext"
 }
-const _hoisted_305 = {
+const _hoisted_306 = {
   key: 1,
   class: "photo-row row"
 }
-const _hoisted_306 = ["src", "data-v", "onClick"]
-const _hoisted_307 = { key: 5 }
-const _hoisted_308 = { class: "review-top row" }
-const _hoisted_309 = ["src"]
-const _hoisted_310 = { class: "fill" }
-const _hoisted_311 = { class: "name" }
-const _hoisted_312 = { class: "hint" }
-const _hoisted_313 = { class: "rating row" }
-const _hoisted_314 = ["data-v", "onClick"]
-const _hoisted_315 = ["src"]
-const _hoisted_316 = { class: "rating-label" }
-const _hoisted_317 = ["value", "onInput"]
-const _hoisted_318 = { class: "photo-row row" }
-const _hoisted_319 = { class: "upload" }
-const _hoisted_320 = ["src", "data-v", "onClick"]
-const _hoisted_321 = ["data-v", "onClick"]
-const _hoisted_322 = ["src"]
-const _hoisted_323 = ["onClick"]
-const _hoisted_324 = ["src"]
-const _hoisted_325 = ["onClick"]
+const _hoisted_307 = ["src", "data-v", "onClick"]
+const _hoisted_308 = { key: 5 }
+const _hoisted_309 = { class: "review-top row" }
+const _hoisted_310 = ["src"]
+const _hoisted_311 = { class: "fill" }
+const _hoisted_312 = { class: "name" }
+const _hoisted_313 = { class: "hint" }
+const _hoisted_314 = { class: "rating row" }
+const _hoisted_315 = ["data-v", "onClick"]
+const _hoisted_316 = ["src"]
+const _hoisted_317 = { class: "rating-label" }
+const _hoisted_318 = ["value", "onInput"]
+const _hoisted_319 = { class: "photo-row row" }
+const _hoisted_320 = { class: "upload" }
+const _hoisted_321 = ["src", "data-v", "onClick"]
+const _hoisted_322 = ["data-v", "onClick"]
+const _hoisted_323 = ["src"]
+const _hoisted_324 = ["onClick"]
+const _hoisted_325 = ["src"]
 const _hoisted_326 = ["onClick"]
-const _hoisted_327 = { key: 6 }
-const _hoisted_328 = ["data-v", "onClick"]
-const _hoisted_329 = ["src"]
-const _hoisted_330 = { class: "name fill" }
-const _hoisted_331 = ["src"]
-const _hoisted_332 = {
+const _hoisted_327 = ["onClick"]
+const _hoisted_328 = { key: 6 }
+const _hoisted_329 = ["data-v", "onClick"]
+const _hoisted_330 = ["src"]
+const _hoisted_331 = { class: "name fill" }
+const _hoisted_332 = { class: "muted" }
+const _hoisted_333 = ["src"]
+const _hoisted_334 = {
   key: 0,
   class: "hint room"
 }
-const _hoisted_333 = { key: 7 }
-const _hoisted_334 = { class: "name-line row" }
-const _hoisted_335 = ["src"]
-const _hoisted_336 = ["onInput", "value"]
-const _hoisted_337 = { class: "name-line row" }
-const _hoisted_338 = ["src"]
-const _hoisted_339 = ["onInput", "value"]
-const _hoisted_340 = ["onClick"]
-const _hoisted_341 = {
+const _hoisted_335 = { key: 7 }
+const _hoisted_336 = { class: "name-line row" }
+const _hoisted_337 = ["src"]
+const _hoisted_338 = ["onInput", "value"]
+const _hoisted_339 = { class: "name-line row" }
+const _hoisted_340 = ["src"]
+const _hoisted_341 = ["onInput", "value"]
+const _hoisted_342 = ["onClick"]
+const _hoisted_343 = {
   key: 8,
   class: "connect"
 }
-const _hoisted_342 = { class: "connect-portraits center" }
-const _hoisted_343 = ["src"]
-const _hoisted_344 = ["src"]
+const _hoisted_344 = { class: "connect-portraits center" }
 const _hoisted_345 = ["src"]
-const _hoisted_346 = ["onClick"]
-const _hoisted_347 = {
+const _hoisted_346 = ["src"]
+const _hoisted_347 = ["src"]
+const _hoisted_348 = ["onClick"]
+const _hoisted_349 = {
   key: 9,
   class: "confirm"
 }
-const _hoisted_348 = ["src"]
-const _hoisted_349 = { class: "actions row" }
-const _hoisted_350 = ["onClick"]
-const _hoisted_351 = ["onClick"]
+const _hoisted_350 = ["src"]
+const _hoisted_351 = {
+  key: 0,
+  class: "confirm-copy"
+}
 const _hoisted_352 = {
+  key: 1,
+  class: "confirm-copy"
+}
+const _hoisted_353 = {
+  key: 2,
+  class: "note"
+}
+const _hoisted_354 = { key: 0 }
+const _hoisted_355 = {
+  key: 1,
+  class: "confirm-copy"
+}
+const _hoisted_356 = { class: "actions row" }
+const _hoisted_357 = ["onClick"]
+const _hoisted_358 = ["onClick", "data-v", "data-extra"]
+const _hoisted_359 = ["onClick"]
+const _hoisted_360 = {
   key: 10,
   class: "confirm"
 }
-const _hoisted_353 = ["src"]
-const _hoisted_354 = { class: "actions row" }
-const _hoisted_355 = ["onClick"]
-const _hoisted_356 = ["onClick"]
-const _hoisted_357 = {
+const _hoisted_361 = ["src"]
+const _hoisted_362 = { class: "actions row" }
+const _hoisted_363 = ["onClick"]
+const _hoisted_364 = ["onClick"]
+const _hoisted_365 = {
   key: 11,
   class: "confirm"
 }
-const _hoisted_358 = ["src"]
-const _hoisted_359 = { class: "actions row" }
-const _hoisted_360 = ["onClick"]
-const _hoisted_361 = ["onClick"]
-const _hoisted_362 = {
+const _hoisted_366 = ["src"]
+const _hoisted_367 = { class: "actions row" }
+const _hoisted_368 = ["onClick"]
+const _hoisted_369 = ["onClick"]
+const _hoisted_370 = {
   key: 12,
   class: "confirm"
 }
-const _hoisted_363 = ["src"]
-const _hoisted_364 = { class: "actions row" }
-const _hoisted_365 = ["onClick"]
-const _hoisted_366 = ["onClick"]
-const _hoisted_367 = {
+const _hoisted_371 = ["src"]
+const _hoisted_372 = { class: "actions row" }
+const _hoisted_373 = ["onClick"]
+const _hoisted_374 = ["onClick"]
+const _hoisted_375 = {
   key: 13,
   class: "confirm"
 }
-const _hoisted_368 = ["src"]
-const _hoisted_369 = { class: "actions row" }
-const _hoisted_370 = ["onClick"]
-const _hoisted_371 = ["onClick"]
-const _hoisted_372 = { key: 14 }
-const _hoisted_373 = { class: "actions row" }
-const _hoisted_374 = ["onClick"]
-const _hoisted_375 = ["onClick"]
-const _hoisted_376 = ["onClick"]
-const _hoisted_377 = ["src"]
-const _hoisted_378 = {
+const _hoisted_376 = ["src"]
+const _hoisted_377 = { class: "actions row" }
+const _hoisted_378 = ["onClick"]
+const _hoisted_379 = ["onClick"]
+const _hoisted_380 = { key: 14 }
+const _hoisted_381 = { class: "actions row" }
+const _hoisted_382 = ["onClick"]
+const _hoisted_383 = ["onClick"]
+const _hoisted_384 = ["onClick"]
+const _hoisted_385 = ["src"]
+const _hoisted_386 = {
   key: 5,
   class: "toast"
 }
@@ -1908,6 +1976,7 @@ return function render(_ctx, _cache) {
                                   class: "little-card",
                                   "data-act": "detail",
                                   "data-v": item.id,
+                                  "data-extra": order.done?order.key:'',
                                   onClick: tap,
                                   role: "button",
                                   tabindex: "0"
@@ -1927,10 +1996,12 @@ return function render(_ctx, _cache) {
                               ? (_openBlock(), _createElementBlock("div", _hoisted_100, _toDisplayString(order.note), 1 /* TEXT */))
                               : _createCommentVNode("v-if", true),
                             _createElementVNode("div", _hoisted_101, [
-                              _createElementVNode("div", _hoisted_102, _toDisplayString(names[order.by]) + " 点了 " + _toDisplayString(order.ids.length) + " 道菜", 1 /* TEXT */),
+                              (order.changed)
+                                ? (_openBlock(), _createElementBlock("div", _hoisted_102, _toDisplayString(order.ids.length?'有未保存的修改':'菜单已清空 · 未保存'), 1 /* TEXT */))
+                                : (_openBlock(), _createElementBlock("div", _hoisted_103, _toDisplayString(names[order.by]) + " 点了 " + _toDisplayString(order.ids.length) + " 道菜", 1 /* TEXT */)),
                               (order.done)
                                 ? (_openBlock(), _createElementBlock("div", {
-                                    key: 0,
+                                    key: 2,
                                     class: "sm-button wash row",
                                     "data-act": "pick",
                                     "data-v": order.key,
@@ -1941,10 +2012,10 @@ return function render(_ctx, _cache) {
                                     _createElementVNode("img", {
                                       class: "small",
                                       src: img('/img/pencil.png')
-                                    }, null, 8 /* PROPS */, _hoisted_104),
+                                    }, null, 8 /* PROPS */, _hoisted_105),
                                     _cache[12] || (_cache[12] = _createTextVNode("评价", -1 /* CACHED */))
-                                  ], 8 /* PROPS */, _hoisted_103))
-                                : (_openBlock(), _createElementBlock(_Fragment, { key: 1 }, [
+                                  ], 8 /* PROPS */, _hoisted_104))
+                                : (_openBlock(), _createElementBlock(_Fragment, { key: 3 }, [
                                     _createElementVNode("div", {
                                       class: "link",
                                       "data-act": "askDiscard",
@@ -1952,7 +2023,7 @@ return function render(_ctx, _cache) {
                                       onClick: tap,
                                       role: "button",
                                       tabindex: "0"
-                                    }, "取消", 8 /* PROPS */, _hoisted_105),
+                                    }, "取消", 8 /* PROPS */, _hoisted_106),
                                     _createElementVNode("div", {
                                       class: "sm-button wash",
                                       "data-act": "plan",
@@ -1961,7 +2032,7 @@ return function render(_ctx, _cache) {
                                       onClick: tap,
                                       role: "button",
                                       tabindex: "0"
-                                    }, "改菜", 8 /* PROPS */, _hoisted_106),
+                                    }, "改菜", 8 /* PROPS */, _hoisted_107),
                                     (order.canFinish)
                                       ? (_openBlock(), _createElementBlock("div", {
                                           key: 0,
@@ -1971,7 +2042,7 @@ return function render(_ctx, _cache) {
                                           onClick: tap,
                                           role: "button",
                                           tabindex: "0"
-                                        }, "吃完了", 8 /* PROPS */, _hoisted_107))
+                                        }, "吃完了", 8 /* PROPS */, _hoisted_108))
                                       : _createCommentVNode("v-if", true)
                                   ], 64 /* STABLE_FRAGMENT */))
                             ])
@@ -1982,8 +2053,8 @@ return function render(_ctx, _cache) {
                     ]))
                   : _createCommentVNode("v-if", true),
                 (tab==2)
-                  ? (_openBlock(), _createElementBlock("div", _hoisted_108, [
-                      _createElementVNode("div", _hoisted_109, [
+                  ? (_openBlock(), _createElementBlock("div", _hoisted_109, [
+                      _createElementVNode("div", _hoisted_110, [
                         (_openBlock(true), _createElementBlock(_Fragment, null, _renderList((selectors), (item, index) => {
                           return (_openBlock(), _createElementBlock("div", {
                             class: _normalizeClass('switch '+(rank==index?'on':'')),
@@ -1992,7 +2063,7 @@ return function render(_ctx, _cache) {
                             onClick: tap,
                             role: "button",
                             tabindex: "0"
-                          }, _toDisplayString(item), 11 /* TEXT, CLASS, PROPS */, _hoisted_110))
+                          }, _toDisplayString(item), 11 /* TEXT, CLASS, PROPS */, _hoisted_111))
                         }), 256 /* UNKEYED_FRAGMENT */)),
                         _cache[15] || (_cache[15] = _createElementVNode("div", { class: "fill" }, null, -1 /* CACHED */)),
                         _createElementVNode("div", {
@@ -2005,13 +2076,13 @@ return function render(_ctx, _cache) {
                           _createElementVNode("img", {
                             class: "small",
                             src: img('/img/pencil.png')
-                          }, null, 8 /* PROPS */, _hoisted_112),
+                          }, null, 8 /* PROPS */, _hoisted_113),
                           _cache[14] || (_cache[14] = _createTextVNode("写评价", -1 /* CACHED */))
-                        ], 8 /* PROPS */, _hoisted_111)
+                        ], 8 /* PROPS */, _hoisted_112)
                       ]),
-                      _createElementVNode("div", _hoisted_113, [
+                      _createElementVNode("div", _hoisted_114, [
                         (rank!=2)
-                          ? (_openBlock(), _createElementBlock("div", _hoisted_114, [
+                          ? (_openBlock(), _createElementBlock("div", _hoisted_115, [
                               (_openBlock(true), _createElementBlock(_Fragment, null, _renderList((rankList), (item, index) => {
                                 return (_openBlock(), _createElementBlock("div", {
                                   class: "rank-row row",
@@ -2030,61 +2101,61 @@ return function render(_ctx, _cache) {
                                     loading: "lazy",
                                     decoding: "async",
                                     src: img(item.pic)
-                                  }, null, 8 /* PROPS */, _hoisted_116),
-                                  _createElementVNode("div", _hoisted_117, [
-                                    _createElementVNode("div", _hoisted_118, _toDisplayString(item.name), 1 /* TEXT */),
+                                  }, null, 8 /* PROPS */, _hoisted_117),
+                                  _createElementVNode("div", _hoisted_118, [
+                                    _createElementVNode("div", _hoisted_119, _toDisplayString(item.name), 1 /* TEXT */),
                                     (rank==0)
-                                      ? (_openBlock(), _createElementBlock("div", _hoisted_119, _toDisplayString(item.rated) + " 条评价 · 吃过 " + _toDisplayString(item.count) + " 次", 1 /* TEXT */))
-                                      : (_openBlock(), _createElementBlock("div", _hoisted_120, _toDisplayString(item.score?item.score+' 分':'暂无评分') + " · " + _toDisplayString(item.rated) + " 条评价", 1 /* TEXT */))
+                                      ? (_openBlock(), _createElementBlock("div", _hoisted_120, _toDisplayString(item.rated) + " 条评价 · 吃过 " + _toDisplayString(item.count) + " 次", 1 /* TEXT */))
+                                      : (_openBlock(), _createElementBlock("div", _hoisted_121, _toDisplayString(item.score?item.score+' 分':'暂无评分') + " · " + _toDisplayString(item.rated) + " 条评价", 1 /* TEXT */))
                                   ]),
                                   (rank==0)
-                                    ? (_openBlock(), _createElementBlock("div", _hoisted_121, [
+                                    ? (_openBlock(), _createElementBlock("div", _hoisted_122, [
                                         _createElementVNode("img", {
                                           class: "ico",
                                           src: img('/img/star.png')
-                                        }, null, 8 /* PROPS */, _hoisted_122),
+                                        }, null, 8 /* PROPS */, _hoisted_123),
                                         _createTextVNode(_toDisplayString(item.score), 1 /* TEXT */)
                                       ]))
-                                    : (_openBlock(), _createElementBlock("div", _hoisted_123, [
+                                    : (_openBlock(), _createElementBlock("div", _hoisted_124, [
                                         _createTextVNode(_toDisplayString(item.count), 1 /* TEXT */),
                                         _cache[16] || (_cache[16] = _createElementVNode("span", { class: "unit" }, "次", -1 /* CACHED */))
                                       ]))
-                                ], 8 /* PROPS */, _hoisted_115))
+                                ], 8 /* PROPS */, _hoisted_116))
                               }), 256 /* UNKEYED_FRAGMENT */)),
                               (!rankList.length)
-                                ? (_openBlock(), _createElementBlock("div", _hoisted_124, [
-                                    _createElementVNode("div", _hoisted_125, [
+                                ? (_openBlock(), _createElementBlock("div", _hoisted_125, [
+                                    _createElementVNode("div", _hoisted_126, [
                                       _createElementVNode("img", {
                                         class: "empty-img",
                                         src: img('/img/mascot.png')
-                                      }, null, 8 /* PROPS */, _hoisted_126),
-                                      _createElementVNode("div", _hoisted_127, _toDisplayString(rank==1?'还没有常吃菜':'第一条评价，等你来写'), 1 /* TEXT */),
-                                      _createElementVNode("div", _hoisted_128, _toDisplayString(rank==1?'吃完后回来看看吧':'分享今天的美味吧'), 1 /* TEXT */)
+                                      }, null, 8 /* PROPS */, _hoisted_127),
+                                      _createElementVNode("div", _hoisted_128, _toDisplayString(rank==1?'还没有常吃菜':'第一条评价，等你来写'), 1 /* TEXT */),
+                                      _createElementVNode("div", _hoisted_129, _toDisplayString(rank==1?'吃完后回来看看吧':'分享今天的美味吧'), 1 /* TEXT */)
                                     ])
                                   ]))
                                 : _createCommentVNode("v-if", true)
                             ]))
-                          : (_openBlock(), _createElementBlock("div", _hoisted_129, [
+                          : (_openBlock(), _createElementBlock("div", _hoisted_130, [
                               (_openBlock(true), _createElementBlock(_Fragment, null, _renderList((reviews), (r, index) => {
-                                return (_openBlock(), _createElementBlock("div", _hoisted_130, [
-                                  _createElementVNode("div", _hoisted_131, [
+                                return (_openBlock(), _createElementBlock("div", _hoisted_131, [
+                                  _createElementVNode("div", _hoisted_132, [
                                     _createElementVNode("img", {
                                       class: "ava",
                                       src: img('/img/p'+(r.by)+'.jpg')
-                                    }, null, 8 /* PROPS */, _hoisted_132),
-                                    _createElementVNode("div", _hoisted_133, [
-                                      _createElementVNode("div", _hoisted_134, [
-                                        _createElementVNode("span", _hoisted_135, _toDisplayString(r.author), 1 /* TEXT */),
-                                        _createElementVNode("div", _hoisted_136, [
+                                    }, null, 8 /* PROPS */, _hoisted_133),
+                                    _createElementVNode("div", _hoisted_134, [
+                                      _createElementVNode("div", _hoisted_135, [
+                                        _createElementVNode("span", _hoisted_136, _toDisplayString(r.author), 1 /* TEXT */),
+                                        _createElementVNode("div", _hoisted_137, [
                                           (_openBlock(true), _createElementBlock(_Fragment, null, _renderList((starList), (point, index) => {
                                             return (_openBlock(), _createElementBlock("img", {
                                               class: "sstar",
                                               src: img('/img/'+(r.stars >= point ? 'star' : 'empty')+'.png')
-                                            }, null, 8 /* PROPS */, _hoisted_137))
+                                            }, null, 8 /* PROPS */, _hoisted_138))
                                           }), 256 /* UNKEYED_FRAGMENT */))
                                         ])
                                       ]),
-                                      _createElementVNode("div", _hoisted_138, _toDisplayString(r.dateLabel) + " " + _toDisplayString(r.demo?' · 示例':''), 1 /* TEXT */)
+                                      _createElementVNode("div", _hoisted_139, _toDisplayString(r.dateLabel) + " " + _toDisplayString(r.demo?' · 示例':''), 1 /* TEXT */)
                                     ]),
                                     (popup!='detail')
                                       ? (_openBlock(), _createElementBlock("div", {
@@ -2100,8 +2171,8 @@ return function render(_ctx, _cache) {
                                           _createElementVNode("img", {
                                             class: "tiny",
                                             src: img('/img/next.png')
-                                          }, null, 8 /* PROPS */, _hoisted_140)
-                                        ], 8 /* PROPS */, _hoisted_139))
+                                          }, null, 8 /* PROPS */, _hoisted_141)
+                                        ], 8 /* PROPS */, _hoisted_140))
                                       : (r.mine)
                                         ? (_openBlock(), _createElementBlock("div", {
                                             key: 1,
@@ -2116,16 +2187,16 @@ return function render(_ctx, _cache) {
                                             _createElementVNode("img", {
                                               class: "tiny",
                                               src: img('/img/pencil.png')
-                                            }, null, 8 /* PROPS */, _hoisted_142),
+                                            }, null, 8 /* PROPS */, _hoisted_143),
                                             _cache[17] || (_cache[17] = _createTextVNode(" 编辑", -1 /* CACHED */))
-                                          ], 8 /* PROPS */, _hoisted_141))
+                                          ], 8 /* PROPS */, _hoisted_142))
                                         : _createCommentVNode("v-if", true)
                                   ]),
                                   (r.text)
-                                    ? (_openBlock(), _createElementBlock("div", _hoisted_143, _toDisplayString(r.text), 1 /* TEXT */))
+                                    ? (_openBlock(), _createElementBlock("div", _hoisted_144, _toDisplayString(r.text), 1 /* TEXT */))
                                     : _createCommentVNode("v-if", true),
                                   (r.photos.length)
-                                    ? (_openBlock(), _createElementBlock("div", _hoisted_144, [
+                                    ? (_openBlock(), _createElementBlock("div", _hoisted_145, [
                                         (_openBlock(true), _createElementBlock(_Fragment, null, _renderList((r.photos), (pic, index) => {
                                           return (_openBlock(), _createElementBlock("img", {
                                             class: "photo",
@@ -2136,19 +2207,19 @@ return function render(_ctx, _cache) {
                                             onClick: tap,
                                             role: "button",
                                             tabindex: "0"
-                                          }, null, 8 /* PROPS */, _hoisted_145))
+                                          }, null, 8 /* PROPS */, _hoisted_146))
                                         }), 256 /* UNKEYED_FRAGMENT */))
                                       ]))
                                     : _createCommentVNode("v-if", true)
                                 ]))
                               }), 256 /* UNKEYED_FRAGMENT */)),
                               (!reviews.length)
-                                ? (_openBlock(), _createElementBlock("div", _hoisted_146, [
-                                    _createElementVNode("div", _hoisted_147, [
+                                ? (_openBlock(), _createElementBlock("div", _hoisted_147, [
+                                    _createElementVNode("div", _hoisted_148, [
                                       _createElementVNode("img", {
                                         class: "empty-img",
                                         src: img('/img/mascot.png')
-                                      }, null, 8 /* PROPS */, _hoisted_148),
+                                      }, null, 8 /* PROPS */, _hoisted_149),
                                       _cache[18] || (_cache[18] = _createElementVNode("div", { class: "em-title" }, "还没有评价", -1 /* CACHED */)),
                                       _cache[19] || (_cache[19] = _createElementVNode("div", { class: "hint" }, "给喜欢的菜打颗星吧", -1 /* CACHED */))
                                     ])
@@ -2160,9 +2231,9 @@ return function render(_ctx, _cache) {
                     ]))
                   : _createCommentVNode("v-if", true),
                 (tab==3)
-                  ? (_openBlock(), _createElementBlock("div", _hoisted_149, [
-                      _createElementVNode("div", _hoisted_150, [
-                        _createElementVNode("div", _hoisted_151, [
+                  ? (_openBlock(), _createElementBlock("div", _hoisted_150, [
+                      _createElementVNode("div", _hoisted_151, [
+                        _createElementVNode("div", _hoisted_152, [
                           _createElementVNode("div", {
                             class: _normalizeClass('person '+(seat==0?'me':'')),
                             "data-act": "seat",
@@ -2174,18 +2245,18 @@ return function render(_ctx, _cache) {
                             _createElementVNode("img", {
                               class: "portrait",
                               src: img('/img/p0.jpg')
-                            }, null, 8 /* PROPS */, _hoisted_153),
+                            }, null, 8 /* PROPS */, _hoisted_154),
                             _createElementVNode("div", null, [
                               _createTextVNode(_toDisplayString(names[0]), 1 /* TEXT */),
                               (seat==0)
-                                ? (_openBlock(), _createElementBlock("span", _hoisted_154, "我"))
+                                ? (_openBlock(), _createElementBlock("span", _hoisted_155, "我"))
                                 : _createCommentVNode("v-if", true)
                             ])
-                          ], 10 /* CLASS, PROPS */, _hoisted_152),
+                          ], 10 /* CLASS, PROPS */, _hoisted_153),
                           _createElementVNode("img", {
                             class: "pair-heart",
                             src: img('/img/hearted.png')
-                          }, null, 8 /* PROPS */, _hoisted_155),
+                          }, null, 8 /* PROPS */, _hoisted_156),
                           _createElementVNode("div", {
                             class: _normalizeClass('person '+(seat==1?'me':'')),
                             "data-act": "seat",
@@ -2197,17 +2268,17 @@ return function render(_ctx, _cache) {
                             _createElementVNode("img", {
                               class: "portrait",
                               src: img('/img/p1.jpg')
-                            }, null, 8 /* PROPS */, _hoisted_157),
+                            }, null, 8 /* PROPS */, _hoisted_158),
                             _createElementVNode("div", null, [
                               _createTextVNode(_toDisplayString(names[1]), 1 /* TEXT */),
                               (seat==1)
-                                ? (_openBlock(), _createElementBlock("span", _hoisted_158, "我"))
+                                ? (_openBlock(), _createElementBlock("span", _hoisted_159, "我"))
                                 : _createCommentVNode("v-if", true)
                             ])
-                          ], 10 /* CLASS, PROPS */, _hoisted_156)
+                          ], 10 /* CLASS, PROPS */, _hoisted_157)
                         ]),
                         _cache[24] || (_cache[24] = _createElementVNode("div", { class: "hint" }, "单机演示 · 点头像切换身份", -1 /* CACHED */)),
-                        _createElementVNode("div", _hoisted_159, [
+                        _createElementVNode("div", _hoisted_160, [
                           _createElementVNode("div", {
                             class: "fill",
                             "data-act": "open",
@@ -2216,9 +2287,9 @@ return function render(_ctx, _cache) {
                             role: "button",
                             tabindex: "0"
                           }, [
-                            _createElementVNode("div", _hoisted_161, _toDisplayString(dishCount), 1 /* TEXT */),
+                            _createElementVNode("div", _hoisted_162, _toDisplayString(dishCount), 1 /* TEXT */),
                             _cache[21] || (_cache[21] = _createTextVNode("菜品", -1 /* CACHED */))
-                          ], 8 /* PROPS */, _hoisted_160),
+                          ], 8 /* PROPS */, _hoisted_161),
                           _createElementVNode("div", {
                             class: "fill",
                             "data-act": "history",
@@ -2227,9 +2298,9 @@ return function render(_ctx, _cache) {
                             role: "button",
                             tabindex: "0"
                           }, [
-                            _createElementVNode("div", _hoisted_163, _toDisplayString(doneCount), 1 /* TEXT */),
+                            _createElementVNode("div", _hoisted_164, _toDisplayString(doneCount), 1 /* TEXT */),
                             _cache[22] || (_cache[22] = _createTextVNode("一起吃饭", -1 /* CACHED */))
-                          ], 8 /* PROPS */, _hoisted_162),
+                          ], 8 /* PROPS */, _hoisted_163),
                           _createElementVNode("div", {
                             class: "fill",
                             "data-act": "reviews",
@@ -2238,12 +2309,12 @@ return function render(_ctx, _cache) {
                             role: "button",
                             tabindex: "0"
                           }, [
-                            _createElementVNode("div", _hoisted_165, _toDisplayString(reviewCount), 1 /* TEXT */),
+                            _createElementVNode("div", _hoisted_166, _toDisplayString(reviewCount), 1 /* TEXT */),
                             _cache[23] || (_cache[23] = _createTextVNode("美味评价", -1 /* CACHED */))
-                          ], 8 /* PROPS */, _hoisted_164)
+                          ], 8 /* PROPS */, _hoisted_165)
                         ])
                       ]),
-                      _createElementVNode("div", _hoisted_166, [
+                      _createElementVNode("div", _hoisted_167, [
                         _createElementVNode("div", {
                           class: "info-row row",
                           onClick: tap,
@@ -2255,14 +2326,14 @@ return function render(_ctx, _cache) {
                           _createElementVNode("img", {
                             class: "icon",
                             src: img('/img/book.png')
-                          }, null, 8 /* PROPS */, _hoisted_168),
+                          }, null, 8 /* PROPS */, _hoisted_169),
                           _cache[25] || (_cache[25] = _createElementVNode("div", { class: "fill" }, "菜谱管理", -1 /* CACHED */)),
                           _cache[26] || (_cache[26] = _createElementVNode("span", { class: "muted" }, "新增或编辑菜谱", -1 /* CACHED */)),
                           _createElementVNode("img", {
                             class: "ico",
                             src: img('/img/right.png')
-                          }, null, 8 /* PROPS */, _hoisted_169)
-                        ], 8 /* PROPS */, _hoisted_167),
+                          }, null, 8 /* PROPS */, _hoisted_170)
+                        ], 8 /* PROPS */, _hoisted_168),
                         _createElementVNode("div", {
                           class: "info-row row",
                           onClick: tap,
@@ -2274,14 +2345,14 @@ return function render(_ctx, _cache) {
                           _createElementVNode("img", {
                             class: "icon",
                             src: img('/img/users.png')
-                          }, null, 8 /* PROPS */, _hoisted_171),
+                          }, null, 8 /* PROPS */, _hoisted_172),
                           _cache[27] || (_cache[27] = _createElementVNode("div", { class: "fill" }, "修改昵称", -1 /* CACHED */)),
                           _cache[28] || (_cache[28] = _createElementVNode("span", { class: "muted" }, null, -1 /* CACHED */)),
                           _createElementVNode("img", {
                             class: "ico",
                             src: img('/img/right.png')
-                          }, null, 8 /* PROPS */, _hoisted_172)
-                        ], 8 /* PROPS */, _hoisted_170),
+                          }, null, 8 /* PROPS */, _hoisted_173)
+                        ], 8 /* PROPS */, _hoisted_171),
                         _createElementVNode("div", {
                           class: "info-row row",
                           onClick: tap,
@@ -2293,14 +2364,14 @@ return function render(_ctx, _cache) {
                           _createElementVNode("img", {
                             class: "icon",
                             src: img('/img/info.png')
-                          }, null, 8 /* PROPS */, _hoisted_174),
+                          }, null, 8 /* PROPS */, _hoisted_175),
                           _cache[29] || (_cache[29] = _createElementVNode("div", { class: "fill" }, "体验说明", -1 /* CACHED */)),
                           _cache[30] || (_cache[30] = _createElementVNode("span", { class: "muted" }, "刷新后重置", -1 /* CACHED */)),
                           _createElementVNode("img", {
                             class: "ico",
                             src: img('/img/right.png')
-                          }, null, 8 /* PROPS */, _hoisted_175)
-                        ], 8 /* PROPS */, _hoisted_173),
+                          }, null, 8 /* PROPS */, _hoisted_176)
+                        ], 8 /* PROPS */, _hoisted_174),
                         hasDemo
                           ? (_openBlock(), _createElementBlock("div", {
                               key: 0,
@@ -2314,24 +2385,24 @@ return function render(_ctx, _cache) {
                               _createElementVNode("img", {
                                 class: "icon",
                                 src: img('/img/bin.png')
-                              }, null, 8 /* PROPS */, _hoisted_177),
+                              }, null, 8 /* PROPS */, _hoisted_178),
                               _cache[31] || (_cache[31] = _createElementVNode("div", { class: "fill" }, "清除示例记录", -1 /* CACHED */)),
                               _cache[32] || (_cache[32] = _createElementVNode("span", { class: "muted" }, null, -1 /* CACHED */)),
                               _createElementVNode("img", {
                                 class: "ico",
                                 src: img('/img/right.png')
-                              }, null, 8 /* PROPS */, _hoisted_178)
-                            ], 8 /* PROPS */, _hoisted_176))
+                              }, null, 8 /* PROPS */, _hoisted_179)
+                            ], 8 /* PROPS */, _hoisted_177))
                           : _createCommentVNode("v-if", true)
                       ]),
                       hasDemo
-                        ? (_openBlock(), _createElementBlock("div", _hoisted_179, "包含示例餐次和评价，清除后保留菜谱"))
+                        ? (_openBlock(), _createElementBlock("div", _hoisted_180, "包含示例餐次和评价，清除后保留菜谱"))
                         : _createCommentVNode("v-if", true),
                       _cache[33] || (_cache[33] = _createElementVNode("div", { class: "end-space" }, null, -1 /* CACHED */))
                     ]))
                   : _createCommentVNode("v-if", true)
               ])),
-          _createElementVNode("div", _hoisted_180, [
+          _createElementVNode("div", _hoisted_181, [
             (_openBlock(true), _createElementBlock(_Fragment, null, _renderList((tabs), (item, index) => {
               return (_openBlock(), _createElementBlock("div", {
                 class: _normalizeClass('nav fill '+(index==tab?'nav-on':'')),
@@ -2341,26 +2412,26 @@ return function render(_ctx, _cache) {
                 role: "button",
                 tabindex: "0"
               }, [
-                _createElementVNode("div", _hoisted_182, [
+                _createElementVNode("div", _hoisted_183, [
                   _createElementVNode("img", {
                     class: "nav-ico",
                     src: img('/img/tab'+(index)+(index==tab?'1':'0')+'.png')
-                  }, null, 8 /* PROPS */, _hoisted_183),
+                  }, null, 8 /* PROPS */, _hoisted_184),
                   (index==1 && planCount)
-                    ? (_openBlock(), _createElementBlock("div", _hoisted_184))
+                    ? (_openBlock(), _createElementBlock("div", _hoisted_185))
                     : _createCommentVNode("v-if", true)
                 ]),
                 _createElementVNode("div", null, _toDisplayString(item), 1 /* TEXT */)
-              ], 10 /* CLASS, PROPS */, _hoisted_181))
+              ], 10 /* CLASS, PROPS */, _hoisted_182))
             }), 256 /* UNKEYED_FRAGMENT */))
           ]),
           (popup=='manage' || popup=='editor')
-            ? (_openBlock(), _createElementBlock("div", _hoisted_185, [
+            ? (_openBlock(), _createElementBlock("div", _hoisted_186, [
                 _createElementVNode("div", {
                   class: "sheet recipe-sheet column",
                   style: _normalizeStyle('height:calc(100% - '+(topHeight)+'px - 6px)')
                 }, [
-                  _createElementVNode("div", _hoisted_186, [
+                  _createElementVNode("div", _hoisted_187, [
                     _createElementVNode("div", {
                       class: "recipe-back row",
                       "data-act": "back",
@@ -2372,11 +2443,11 @@ return function render(_ctx, _cache) {
                       _createElementVNode("img", {
                         class: "ico",
                         src: img('/img/back.png')
-                      }, null, 8 /* PROPS */, _hoisted_188),
+                      }, null, 8 /* PROPS */, _hoisted_189),
                       _cache[34] || (_cache[34] = _createTextVNode("返回", -1 /* CACHED */))
-                    ], 8 /* PROPS */, _hoisted_187),
-                    _createElementVNode("div", _hoisted_189, _toDisplayString(title), 1 /* TEXT */),
-                    _createElementVNode("div", _hoisted_190, [
+                    ], 8 /* PROPS */, _hoisted_188),
+                    _createElementVNode("div", _hoisted_190, _toDisplayString(title), 1 /* TEXT */),
+                    _createElementVNode("div", _hoisted_191, [
                       _createElementVNode("div", {
                         class: "close center",
                         "data-act": "close",
@@ -2388,18 +2459,18 @@ return function render(_ctx, _cache) {
                         _createElementVNode("img", {
                           class: "ico",
                           src: img('/img/x.png')
-                        }, null, 8 /* PROPS */, _hoisted_192)
-                      ], 8 /* PROPS */, _hoisted_191)
+                        }, null, 8 /* PROPS */, _hoisted_193)
+                      ], 8 /* PROPS */, _hoisted_192)
                     ])
                   ]),
                   (popup=='manage')
                     ? (_openBlock(), _createElementBlock(_Fragment, { key: 0 }, [
-                        _createElementVNode("div", _hoisted_193, [
-                          _createElementVNode("div", _hoisted_194, [
+                        _createElementVNode("div", _hoisted_194, [
+                          _createElementVNode("div", _hoisted_195, [
                             _createElementVNode("img", {
                               class: "icon",
                               src: img('/img/book.png')
-                            }, null, 8 /* PROPS */, _hoisted_195),
+                            }, null, 8 /* PROPS */, _hoisted_196),
                             _createTextVNode("共 " + _toDisplayString(dishCount) + " 道菜", 1 /* TEXT */)
                           ]),
                           _createElementVNode("div", {
@@ -2413,13 +2484,13 @@ return function render(_ctx, _cache) {
                             _createElementVNode("img", {
                               class: "ico",
                               src: img('/img/plus.png')
-                            }, null, 8 /* PROPS */, _hoisted_197),
+                            }, null, 8 /* PROPS */, _hoisted_198),
                             _cache[35] || (_cache[35] = _createTextVNode("新增菜谱", -1 /* CACHED */))
-                          ], 8 /* PROPS */, _hoisted_196)
+                          ], 8 /* PROPS */, _hoisted_197)
                         ]),
-                        _createElementVNode("div", _hoisted_198, [
+                        _createElementVNode("div", _hoisted_199, [
                           (menu.length)
-                            ? (_openBlock(), _createElementBlock("div", _hoisted_199, [
+                            ? (_openBlock(), _createElementBlock("div", _hoisted_200, [
                                 (_openBlock(true), _createElementBlock(_Fragment, null, _renderList((menu), (item, index) => {
                                   return (_openBlock(), _createElementBlock("div", {
                                     class: "recipe-row row",
@@ -2436,27 +2507,27 @@ return function render(_ctx, _cache) {
                                       loading: "lazy",
                                       decoding: "async",
                                       src: img(item.pic)
-                                    }, null, 8 /* PROPS */, _hoisted_201),
-                                    _createElementVNode("div", _hoisted_202, [
-                                      _createElementVNode("div", _hoisted_203, _toDisplayString(item.name), 1 /* TEXT */),
-                                      _createElementVNode("div", _hoisted_204, _toDisplayString(item.categoryName) + _toDisplayString(item.time?' · '+item.time+' 分钟':'') + _toDisplayString(item.taste?' · '+item.taste:''), 1 /* TEXT */)
+                                    }, null, 8 /* PROPS */, _hoisted_202),
+                                    _createElementVNode("div", _hoisted_203, [
+                                      _createElementVNode("div", _hoisted_204, _toDisplayString(item.name), 1 /* TEXT */),
+                                      _createElementVNode("div", _hoisted_205, _toDisplayString(item.categoryName) + _toDisplayString(item.time?' · '+item.time+' 分钟':'') + _toDisplayString(item.taste?' · '+item.taste:''), 1 /* TEXT */)
                                     ]),
-                                    _createElementVNode("div", _hoisted_205, [
+                                    _createElementVNode("div", _hoisted_206, [
                                       _createElementVNode("img", {
                                         class: "small",
                                         src: img('/img/pencil.png')
-                                      }, null, 8 /* PROPS */, _hoisted_206),
+                                      }, null, 8 /* PROPS */, _hoisted_207),
                                       _cache[36] || (_cache[36] = _createTextVNode("编辑", -1 /* CACHED */))
                                     ])
-                                  ], 8 /* PROPS */, _hoisted_200))
+                                  ], 8 /* PROPS */, _hoisted_201))
                                 }), 256 /* UNKEYED_FRAGMENT */))
                               ]))
-                            : (_openBlock(), _createElementBlock("div", _hoisted_207, [
-                                _createElementVNode("div", _hoisted_208, [
+                            : (_openBlock(), _createElementBlock("div", _hoisted_208, [
+                                _createElementVNode("div", _hoisted_209, [
                                   _createElementVNode("img", {
                                     class: "empty-img",
                                     src: img('/img/mascot.png')
-                                  }, null, 8 /* PROPS */, _hoisted_209),
+                                  }, null, 8 /* PROPS */, _hoisted_210),
                                   _cache[37] || (_cache[37] = _createElementVNode("div", { class: "em-title" }, "还没有菜谱", -1 /* CACHED */)),
                                   _cache[38] || (_cache[38] = _createElementVNode("div", { class: "hint" }, "点上方「新增菜谱」，记下第一道拿手菜", -1 /* CACHED */))
                                 ])
@@ -2465,10 +2536,10 @@ return function render(_ctx, _cache) {
                         ])
                       ], 64 /* STABLE_FRAGMENT */))
                     : (_openBlock(), _createElementBlock(_Fragment, { key: 1 }, [
-                        _createElementVNode("div", _hoisted_210, [
-                          _createElementVNode("div", _hoisted_211, [
-                            _createElementVNode("div", _hoisted_212, [
-                              _createElementVNode("div", _hoisted_213, [
+                        _createElementVNode("div", _hoisted_211, [
+                          _createElementVNode("div", _hoisted_212, [
+                            _createElementVNode("div", _hoisted_213, [
+                              _createElementVNode("div", _hoisted_214, [
                                 _createElementVNode("div", {
                                   class: "edit-photo",
                                   "data-act": "photo",
@@ -2482,16 +2553,16 @@ return function render(_ctx, _cache) {
                                     class: "e-pic",
                                     mode: "aspectFill",
                                     src: img(editPic)
-                                  }, null, 8 /* PROPS */, _hoisted_215),
-                                  _createElementVNode("div", _hoisted_216, [
+                                  }, null, 8 /* PROPS */, _hoisted_216),
+                                  _createElementVNode("div", _hoisted_217, [
                                     _createElementVNode("img", {
                                       class: "small",
                                       src: img('/img/camera.png')
-                                    }, null, 8 /* PROPS */, _hoisted_217),
+                                    }, null, 8 /* PROPS */, _hoisted_218),
                                     _cache[40] || (_cache[40] = _createTextVNode("换示例图", -1 /* CACHED */))
                                   ])
-                                ], 8 /* PROPS */, _hoisted_214),
-                                _createElementVNode("div", _hoisted_218, [
+                                ], 8 /* PROPS */, _hoisted_215),
+                                _createElementVNode("div", _hoisted_219, [
                                   _cache[41] || (_cache[41] = _createElementVNode("div", { class: "sheet-lab" }, [
                                     _createTextVNode("菜名 "),
                                     _createElementVNode("span", { class: "recipe-must" }, "必填")
@@ -2506,11 +2577,11 @@ return function render(_ctx, _cache) {
                                     placeholder: "比如糖醋小排",
                                     "aria-label": "菜名",
                                     "cursor-spacing": "26"
-                                  }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_219)
+                                  }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_220)
                                 ])
                               ]),
                               _cache[43] || (_cache[43] = _createElementVNode("div", { class: "sheet-lab" }, "分类", -1 /* CACHED */)),
-                              _createElementVNode("div", _hoisted_220, [
+                              _createElementVNode("div", _hoisted_221, [
                                 (_openBlock(true), _createElementBlock(_Fragment, null, _renderList((categories), (item, index) => {
                                   return (_openBlock(), _createElementBlock(_Fragment, null, [
                                     (index>1)
@@ -2526,15 +2597,15 @@ return function render(_ctx, _cache) {
                                           _createElementVNode("img", {
                                             class: "small",
                                             src: img('/img/cat'+(index)+'.png')
-                                          }, null, 8 /* PROPS */, _hoisted_222),
+                                          }, null, 8 /* PROPS */, _hoisted_223),
                                           _createTextVNode(_toDisplayString(item), 1 /* TEXT */)
-                                        ], 10 /* CLASS, PROPS */, _hoisted_221))
+                                        ], 10 /* CLASS, PROPS */, _hoisted_222))
                                       : _createCommentVNode("v-if", true)
                                   ], 64 /* STABLE_FRAGMENT */))
                                 }), 256 /* UNKEYED_FRAGMENT */))
                               ]),
                               _cache[44] || (_cache[44] = _createElementVNode("div", { class: "sheet-lab" }, "制作时间", -1 /* CACHED */)),
-                              _createElementVNode("div", _hoisted_223, [
+                              _createElementVNode("div", _hoisted_224, [
                                 _createElementVNode("input", {
                                   class: "fill",
                                   type: "number",
@@ -2547,7 +2618,7 @@ return function render(_ctx, _cache) {
                                   placeholder: "选填，1 到 999",
                                   "aria-label": "制作时间",
                                   "cursor-spacing": "55"
-                                }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_224),
+                                }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_225),
                                 _cache[42] || (_cache[42] = _createElementVNode("span", { class: "muted" }, "分钟", -1 /* CACHED */))
                               ]),
                               _cache[45] || (_cache[45] = _createElementVNode("div", { class: "sheet-lab" }, "口味", -1 /* CACHED */)),
@@ -2561,11 +2632,11 @@ return function render(_ctx, _cache) {
                                 placeholder: "选填，比如酸甜可口",
                                 "aria-label": "口味",
                                 "cursor-spacing": "55"
-                              }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_225)
+                              }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_226)
                             ])
                           ])
                         ]),
-                        _createElementVNode("div", _hoisted_226, [
+                        _createElementVNode("div", _hoisted_227, [
                           editId
                             ? (_openBlock(), _createElementBlock("div", {
                                 key: 0,
@@ -2579,9 +2650,9 @@ return function render(_ctx, _cache) {
                                 _createElementVNode("img", {
                                   class: "small",
                                   src: img('/img/delete.png')
-                                }, null, 8 /* PROPS */, _hoisted_228),
+                                }, null, 8 /* PROPS */, _hoisted_229),
                                 _cache[46] || (_cache[46] = _createTextVNode("移除菜谱", -1 /* CACHED */))
-                              ], 8 /* PROPS */, _hoisted_227))
+                              ], 8 /* PROPS */, _hoisted_228))
                             : _createCommentVNode("v-if", true),
                           _createElementVNode("div", {
                             class: "primary center fill",
@@ -2589,7 +2660,7 @@ return function render(_ctx, _cache) {
                             onClick: tap,
                             role: "button",
                             tabindex: "0"
-                          }, _toDisplayString(busy?'保存中…':editId?'保存修改':'保存菜谱'), 9 /* TEXT, PROPS */, _hoisted_229)
+                          }, _toDisplayString(busy?'保存中…':editId?'保存修改':'保存菜谱'), 9 /* TEXT, PROPS */, _hoisted_230)
                         ])
                       ], 64 /* STABLE_FRAGMENT */))
                 ], 4 /* STYLE */)
@@ -2607,9 +2678,9 @@ return function render(_ctx, _cache) {
                     class: "sheet column",
                     onClick: _withModifiers(noop, ["stop"])
                   }, [
-                    _cache[64] || (_cache[64] = _createElementVNode("div", { class: "handle" }, null, -1 /* CACHED */)),
-                    _createElementVNode("div", _hoisted_232, [
-                      _createElementVNode("span", _hoisted_233, _toDisplayString(title), 1 /* TEXT */),
+                    _cache[62] || (_cache[62] = _createElementVNode("div", { class: "handle" }, null, -1 /* CACHED */)),
+                    _createElementVNode("div", _hoisted_233, [
+                      _createElementVNode("span", _hoisted_234, _toDisplayString(title), 1 /* TEXT */),
                       _createElementVNode("div", {
                         class: "close center",
                         "data-act": "close",
@@ -2620,13 +2691,13 @@ return function render(_ctx, _cache) {
                         _createElementVNode("img", {
                           class: "ico",
                           src: img('/img/x.png')
-                        }, null, 8 /* PROPS */, _hoisted_235)
-                      ], 8 /* PROPS */, _hoisted_234)
+                        }, null, 8 /* PROPS */, _hoisted_236)
+                      ], 8 /* PROPS */, _hoisted_235)
                     ]),
-                    _createElementVNode("div", _hoisted_236, [
-                      _createElementVNode("div", _hoisted_237, [
+                    _createElementVNode("div", _hoisted_237, [
+                      _createElementVNode("div", _hoisted_238, [
                         (popup=='sort')
-                          ? (_openBlock(), _createElementBlock("div", _hoisted_238, [
+                          ? (_openBlock(), _createElementBlock("div", _hoisted_239, [
                               (_openBlock(true), _createElementBlock(_Fragment, null, _renderList((sorts), (item, index) => {
                                 return (_openBlock(), _createElementBlock("div", {
                                   class: _normalizeClass('sort-row '+(sort==index?'sel':'')),
@@ -2635,12 +2706,12 @@ return function render(_ctx, _cache) {
                                   onClick: tap,
                                   role: "button",
                                   tabindex: "0"
-                                }, _toDisplayString(item), 11 /* TEXT, CLASS, PROPS */, _hoisted_239))
+                                }, _toDisplayString(item), 11 /* TEXT, CLASS, PROPS */, _hoisted_240))
                               }), 256 /* UNKEYED_FRAGMENT */))
                             ]))
                           : _createCommentVNode("v-if", true),
                         (popup=='day')
-                          ? (_openBlock(), _createElementBlock("div", _hoisted_240, [
+                          ? (_openBlock(), _createElementBlock("div", _hoisted_241, [
                               (_openBlock(true), _createElementBlock(_Fragment, null, _renderList((days), (item, index) => {
                                 return (_openBlock(), _createElementBlock("div", {
                                   class: _normalizeClass('day-row row '+(item.date==date?'sel':'')),
@@ -2650,33 +2721,33 @@ return function render(_ctx, _cache) {
                                   role: "button",
                                   tabindex: "0"
                                 }, [
-                                  _createElementVNode("div", _hoisted_242, _toDisplayString(item.main), 1 /* TEXT */),
-                                  _createElementVNode("div", _hoisted_243, _toDisplayString(item.date) + " · " + _toDisplayString(item.sub), 1 /* TEXT */)
-                                ], 10 /* CLASS, PROPS */, _hoisted_241))
+                                  _createElementVNode("div", _hoisted_243, _toDisplayString(item.main), 1 /* TEXT */),
+                                  _createElementVNode("div", _hoisted_244, _toDisplayString(item.date) + " · " + _toDisplayString(item.sub), 1 /* TEXT */)
+                                ], 10 /* CLASS, PROPS */, _hoisted_242))
                               }), 256 /* UNKEYED_FRAGMENT */))
                             ]))
                           : _createCommentVNode("v-if", true),
                         (popup=='cart')
-                          ? (_openBlock(), _createElementBlock("div", _hoisted_244, [
-                              _createElementVNode("div", _hoisted_245, [
+                          ? (_openBlock(), _createElementBlock("div", _hoisted_245, [
+                              _createElementVNode("div", _hoisted_246, [
                                 _createElementVNode("img", {
                                   class: "icon",
                                   src: img('/img/'+(slot?'moonlit':'sunny')+'.png')
-                                }, null, 8 /* PROPS */, _hoisted_246),
+                                }, null, 8 /* PROPS */, _hoisted_247),
                                 _createTextVNode(_toDisplayString(mealLabel), 1 /* TEXT */),
                                 _cache[47] || (_cache[47] = _createElementVNode("div", { class: "fill" }, null, -1 /* CACHED */)),
-                                _createElementVNode("span", _hoisted_247, _toDisplayString(cartSize) + " 道菜", 1 /* TEXT */)
+                                _createElementVNode("span", _hoisted_248, _toDisplayString(cartSize) + " 道菜", 1 /* TEXT */)
                               ]),
                               (_openBlock(true), _createElementBlock(_Fragment, null, _renderList((cart), (item, index) => {
-                                return (_openBlock(), _createElementBlock("div", _hoisted_248, [
+                                return (_openBlock(), _createElementBlock("div", _hoisted_249, [
                                   _createElementVNode("img", {
                                     class: "thumb",
                                     mode: "aspectFill",
                                     loading: "lazy",
                                     decoding: "async",
                                     src: img(item.pic)
-                                  }, null, 8 /* PROPS */, _hoisted_249),
-                                  _createElementVNode("div", _hoisted_250, _toDisplayString(item.name), 1 /* TEXT */),
+                                  }, null, 8 /* PROPS */, _hoisted_250),
+                                  _createElementVNode("div", _hoisted_251, _toDisplayString(item.name), 1 /* TEXT */),
                                   _createElementVNode("div", {
                                     class: "remove center",
                                     "data-act": "toggle",
@@ -2688,8 +2759,8 @@ return function render(_ctx, _cache) {
                                     _createElementVNode("img", {
                                       class: "small",
                                       src: img('/img/x.png')
-                                    }, null, 8 /* PROPS */, _hoisted_252)
-                                  ], 8 /* PROPS */, _hoisted_251)
+                                    }, null, 8 /* PROPS */, _hoisted_253)
+                                  ], 8 /* PROPS */, _hoisted_252)
                                 ]))
                               }), 256 /* UNKEYED_FRAGMENT */)),
                               _createElementVNode("div", {
@@ -2702,9 +2773,9 @@ return function render(_ctx, _cache) {
                                 _createElementVNode("img", {
                                   class: "small",
                                   src: img('/img/plus.png')
-                                }, null, 8 /* PROPS */, _hoisted_254),
+                                }, null, 8 /* PROPS */, _hoisted_255),
                                 _cache[48] || (_cache[48] = _createTextVNode("再加一道菜", -1 /* CACHED */))
-                              ], 8 /* PROPS */, _hoisted_253),
+                              ], 8 /* PROPS */, _hoisted_254),
                               canExport
                                 ? (_openBlock(), _createElementBlock("div", {
                                     key: 0,
@@ -2717,12 +2788,12 @@ return function render(_ctx, _cache) {
                                     _createElementVNode("img", {
                                       class: "ico",
                                       src: img('/img/shine.png')
-                                    }, null, 8 /* PROPS */, _hoisted_256),
+                                    }, null, 8 /* PROPS */, _hoisted_257),
                                     _cache[49] || (_cache[49] = _createTextVNode("生成双人菜单卡", -1 /* CACHED */))
-                                  ], 8 /* PROPS */, _hoisted_255))
+                                  ], 8 /* PROPS */, _hoisted_256))
                                 : _createCommentVNode("v-if", true),
                               _cache[50] || (_cache[50] = _createElementVNode("div", { class: "sheet-lab" }, "这顿谁下厨？", -1 /* CACHED */)),
-                              _createElementVNode("div", _hoisted_257, [
+                              _createElementVNode("div", _hoisted_258, [
                                 (_openBlock(true), _createElementBlock(_Fragment, null, _renderList((cooks), (item, index) => {
                                   return (_openBlock(), _createElementBlock("div", {
                                     class: _normalizeClass('chip fill center '+(cook==index?'sel':'')),
@@ -2731,7 +2802,7 @@ return function render(_ctx, _cache) {
                                     onClick: tap,
                                     role: "button",
                                     tabindex: "0"
-                                  }, _toDisplayString(item), 11 /* TEXT, CLASS, PROPS */, _hoisted_258))
+                                  }, _toDisplayString(item), 11 /* TEXT, CLASS, PROPS */, _hoisted_259))
                                 }), 256 /* UNKEYED_FRAGMENT */))
                               ]),
                               _cache[51] || (_cache[51] = _createElementVNode("div", { class: "sheet-lab" }, "口味备注", -1 /* CACHED */)),
@@ -2743,15 +2814,15 @@ return function render(_ctx, _cache) {
                                 onInput: onInput,
                                 maxlength: "50",
                                 placeholder: "比如少放辣，多留点汤汁"
-                              }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_259),
-                              _createElementVNode("div", _hoisted_260, [
+                              }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_260),
+                              _createElementVNode("div", _hoisted_261, [
                                 _createElementVNode("div", {
                                   class: "minor center",
                                   onClick: tap,
                                   role: "button",
                                   tabindex: "0",
                                   "data-act": "close"
-                                }, "继续选菜", 8 /* PROPS */, _hoisted_261),
+                                }, "继续选菜", 8 /* PROPS */, _hoisted_262),
                                 cartSize
                                   ? (_openBlock(), _createElementBlock("div", {
                                       key: 0,
@@ -2760,7 +2831,7 @@ return function render(_ctx, _cache) {
                                       role: "button",
                                       tabindex: "0",
                                       "data-act": "confirm"
-                                    }, _toDisplayString(meal.key?'保存修改':'确认菜单'), 9 /* TEXT, PROPS */, _hoisted_262))
+                                    }, _toDisplayString(meal.key?'保存修改':'确认菜单'), 9 /* TEXT, PROPS */, _hoisted_263))
                                   : (meal.key)
                                     ? (_openBlock(), _createElementBlock("div", {
                                         key: 1,
@@ -2770,43 +2841,43 @@ return function render(_ctx, _cache) {
                                         tabindex: "0",
                                         "data-act": "askDiscard",
                                         "data-v": dateKey
-                                      }, "取消这餐", 8 /* PROPS */, _hoisted_263))
+                                      }, "取消这餐", 8 /* PROPS */, _hoisted_264))
                                     : _createCommentVNode("v-if", true)
                               ])
                             ]))
                           : _createCommentVNode("v-if", true),
                         (popup=='random')
-                          ? (_openBlock(), _createElementBlock("div", _hoisted_264, [
-                              _createElementVNode("div", _hoisted_265, _toDisplayString(mealLabel) + "，吃这些怎么样？", 1 /* TEXT */),
-                              _createElementVNode("div", _hoisted_266, [
+                          ? (_openBlock(), _createElementBlock("div", _hoisted_265, [
+                              _createElementVNode("div", _hoisted_266, _toDisplayString(mealLabel) + "，吃这些怎么样？", 1 /* TEXT */),
+                              _createElementVNode("div", _hoisted_267, [
                                 (_openBlock(true), _createElementBlock(_Fragment, null, _renderList((randomItems), (item, index) => {
-                                  return (_openBlock(), _createElementBlock("div", _hoisted_267, [
+                                  return (_openBlock(), _createElementBlock("div", _hoisted_268, [
                                     _createElementVNode("img", {
                                       mode: "aspectFill",
                                       class: "random-pic pop",
                                       loading: "lazy",
                                       decoding: "async",
                                       src: img(item.pic)
-                                    }, null, 8 /* PROPS */, _hoisted_268),
-                                    _createElementVNode("div", _hoisted_269, _toDisplayString(item.name), 1 /* TEXT */)
+                                    }, null, 8 /* PROPS */, _hoisted_269),
+                                    _createElementVNode("div", _hoisted_270, _toDisplayString(item.name), 1 /* TEXT */)
                                   ]))
                                 }), 256 /* UNKEYED_FRAGMENT */))
                               ]),
-                              _createElementVNode("div", _hoisted_270, [
+                              _createElementVNode("div", _hoisted_271, [
                                 _createElementVNode("div", {
                                   class: "minor center",
                                   onClick: tap,
                                   role: "button",
                                   tabindex: "0",
                                   "data-act": "roll"
-                                }, "换一组", 8 /* PROPS */, _hoisted_271),
+                                }, "换一组", 8 /* PROPS */, _hoisted_272),
                                 _createElementVNode("div", {
                                   class: "primary center",
                                   onClick: tap,
                                   role: "button",
                                   tabindex: "0",
                                   "data-act": "accept"
-                                }, "加入菜单", 8 /* PROPS */, _hoisted_272)
+                                }, "加入菜单", 8 /* PROPS */, _hoisted_273)
                               ]),
                               canExport
                                 ? (_openBlock(), _createElementBlock("div", {
@@ -2820,29 +2891,29 @@ return function render(_ctx, _cache) {
                                     _createElementVNode("img", {
                                       class: "ico",
                                       src: img('/img/shine.png')
-                                    }, null, 8 /* PROPS */, _hoisted_274),
+                                    }, null, 8 /* PROPS */, _hoisted_275),
                                     _cache[52] || (_cache[52] = _createTextVNode("生成双人菜单卡", -1 /* CACHED */))
-                                  ], 8 /* PROPS */, _hoisted_273))
+                                  ], 8 /* PROPS */, _hoisted_274))
                                 : _createCommentVNode("v-if", true)
                             ]))
                           : _createCommentVNode("v-if", true),
                         (popup=='detail')
-                          ? (_openBlock(), _createElementBlock("div", _hoisted_275, [
-                              _createElementVNode("div", _hoisted_276, [
+                          ? (_openBlock(), _createElementBlock("div", _hoisted_276, [
+                              _createElementVNode("div", _hoisted_277, [
                                 _createElementVNode("img", {
                                   class: "detail-art",
                                   src: img(detail.pic),
                                   mode: "aspectFill"
-                                }, null, 8 /* PROPS */, _hoisted_277),
-                                _createElementVNode("div", _hoisted_278, [
-                                  _createElementVNode("div", _hoisted_279, _toDisplayString(detail.name), 1 /* TEXT */),
-                                  _createElementVNode("div", _hoisted_280, _toDisplayString(detail.categoryName) + _toDisplayString(detail.time?' · '+detail.time+'分钟':'') + _toDisplayString(detail.taste?' · '+detail.taste:''), 1 /* TEXT */),
-                                  _createElementVNode("div", _hoisted_281, [
+                                }, null, 8 /* PROPS */, _hoisted_278),
+                                _createElementVNode("div", _hoisted_279, [
+                                  _createElementVNode("div", _hoisted_280, _toDisplayString(detail.name), 1 /* TEXT */),
+                                  _createElementVNode("div", _hoisted_281, _toDisplayString(detail.categoryName) + _toDisplayString(detail.time?' · '+detail.time+'分钟':'') + _toDisplayString(detail.taste?' · '+detail.taste:''), 1 /* TEXT */),
+                                  _createElementVNode("div", _hoisted_282, [
                                     _createElementVNode("img", {
                                       class: "star",
                                       src: img('/img/star.png')
-                                    }, null, 8 /* PROPS */, _hoisted_282),
-                                    _createElementVNode("span", _hoisted_283, _toDisplayString(detail.score||'暂无'), 1 /* TEXT */),
+                                    }, null, 8 /* PROPS */, _hoisted_283),
+                                    _createElementVNode("span", _hoisted_284, _toDisplayString(detail.score||'暂无'), 1 /* TEXT */),
                                     _cache[53] || (_cache[53] = _createElementVNode("span", { class: "thin-line" }, null, -1 /* CACHED */)),
                                     _createTextVNode("吃过 " + _toDisplayString(detail.count) + " 次", 1 /* TEXT */)
                                   ])
@@ -2858,10 +2929,10 @@ return function render(_ctx, _cache) {
                                   _createElementVNode("img", {
                                     class: "icon",
                                     src: img('/img/'+(detail.liked?'hearted':'heart')+'.png')
-                                  }, null, 8 /* PROPS */, _hoisted_285)
-                                ], 8 /* PROPS */, _hoisted_284)
+                                  }, null, 8 /* PROPS */, _hoisted_286)
+                                ], 8 /* PROPS */, _hoisted_285)
                               ]),
-                              _createElementVNode("div", _hoisted_286, [
+                              _createElementVNode("div", _hoisted_287, [
                                 _createElementVNode("div", {
                                   class: "minor center",
                                   onClick: tap,
@@ -2869,7 +2940,7 @@ return function render(_ctx, _cache) {
                                   tabindex: "0",
                                   "data-act": "review",
                                   "data-v": detail.id
-                                }, "写评价", 8 /* PROPS */, _hoisted_287),
+                                }, _toDisplayString(detailReviewed?'修改评价':'写评价'), 9 /* TEXT, PROPS */, _hoisted_288),
                                 (!meal.done)
                                   ? (_openBlock(), _createElementBlock("div", {
                                       key: 0,
@@ -2879,33 +2950,33 @@ return function render(_ctx, _cache) {
                                       tabindex: "0",
                                       "data-act": "toggle",
                                       "data-v": detail.id
-                                    }, _toDisplayString(detail.chosen?'移出':'加入') + _toDisplayString(dateLabel) + _toDisplayString(slots[slot]), 9 /* TEXT, PROPS */, _hoisted_288))
+                                    }, _toDisplayString(detail.chosen?'移出':'加入') + _toDisplayString(dateLabel) + _toDisplayString(slots[slot]), 9 /* TEXT, PROPS */, _hoisted_289))
                                   : _createCommentVNode("v-if", true)
                               ]),
-                              _createElementVNode("div", _hoisted_289, "我们的评价 (" + _toDisplayString(reviews.length) + ")", 1 /* TEXT */),
+                              _createElementVNode("div", _hoisted_290, "我们的评价 (" + _toDisplayString(reviews.length) + ")", 1 /* TEXT */),
                               (!reviews.length)
-                                ? (_openBlock(), _createElementBlock("div", _hoisted_290, "还没留下评价，来写第一条吧。"))
+                                ? (_openBlock(), _createElementBlock("div", _hoisted_291, "还没留下评价，来写第一条吧。"))
                                 : _createCommentVNode("v-if", true),
                               (_openBlock(true), _createElementBlock(_Fragment, null, _renderList((reviews), (r, index) => {
-                                return (_openBlock(), _createElementBlock("div", _hoisted_291, [
-                                  _createElementVNode("div", _hoisted_292, [
+                                return (_openBlock(), _createElementBlock("div", _hoisted_292, [
+                                  _createElementVNode("div", _hoisted_293, [
                                     _createElementVNode("img", {
                                       class: "ava",
                                       src: img('/img/p'+(r.by)+'.jpg')
-                                    }, null, 8 /* PROPS */, _hoisted_293),
-                                    _createElementVNode("div", _hoisted_294, [
-                                      _createElementVNode("div", _hoisted_295, [
-                                        _createElementVNode("span", _hoisted_296, _toDisplayString(r.author), 1 /* TEXT */),
-                                        _createElementVNode("div", _hoisted_297, [
+                                    }, null, 8 /* PROPS */, _hoisted_294),
+                                    _createElementVNode("div", _hoisted_295, [
+                                      _createElementVNode("div", _hoisted_296, [
+                                        _createElementVNode("span", _hoisted_297, _toDisplayString(r.author), 1 /* TEXT */),
+                                        _createElementVNode("div", _hoisted_298, [
                                           (_openBlock(true), _createElementBlock(_Fragment, null, _renderList((starList), (point, index) => {
                                             return (_openBlock(), _createElementBlock("img", {
                                               class: "sstar",
                                               src: img('/img/'+(r.stars >= point ? 'star' : 'empty')+'.png')
-                                            }, null, 8 /* PROPS */, _hoisted_298))
+                                            }, null, 8 /* PROPS */, _hoisted_299))
                                           }), 256 /* UNKEYED_FRAGMENT */))
                                         ])
                                       ]),
-                                      _createElementVNode("div", _hoisted_299, _toDisplayString(r.dateLabel) + " " + _toDisplayString(r.demo?' · 示例':''), 1 /* TEXT */)
+                                      _createElementVNode("div", _hoisted_300, _toDisplayString(r.dateLabel) + " " + _toDisplayString(r.demo?' · 示例':''), 1 /* TEXT */)
                                     ]),
                                     (popup!='detail')
                                       ? (_openBlock(), _createElementBlock("div", {
@@ -2921,8 +2992,8 @@ return function render(_ctx, _cache) {
                                           _createElementVNode("img", {
                                             class: "tiny",
                                             src: img('/img/next.png')
-                                          }, null, 8 /* PROPS */, _hoisted_301)
-                                        ], 8 /* PROPS */, _hoisted_300))
+                                          }, null, 8 /* PROPS */, _hoisted_302)
+                                        ], 8 /* PROPS */, _hoisted_301))
                                       : (r.mine)
                                         ? (_openBlock(), _createElementBlock("div", {
                                             key: 1,
@@ -2937,16 +3008,16 @@ return function render(_ctx, _cache) {
                                             _createElementVNode("img", {
                                               class: "tiny",
                                               src: img('/img/pencil.png')
-                                            }, null, 8 /* PROPS */, _hoisted_303),
+                                            }, null, 8 /* PROPS */, _hoisted_304),
                                             _cache[54] || (_cache[54] = _createTextVNode(" 编辑", -1 /* CACHED */))
-                                          ], 8 /* PROPS */, _hoisted_302))
+                                          ], 8 /* PROPS */, _hoisted_303))
                                         : _createCommentVNode("v-if", true)
                                   ]),
                                   (r.text)
-                                    ? (_openBlock(), _createElementBlock("div", _hoisted_304, _toDisplayString(r.text), 1 /* TEXT */))
+                                    ? (_openBlock(), _createElementBlock("div", _hoisted_305, _toDisplayString(r.text), 1 /* TEXT */))
                                     : _createCommentVNode("v-if", true),
                                   (r.photos.length)
-                                    ? (_openBlock(), _createElementBlock("div", _hoisted_305, [
+                                    ? (_openBlock(), _createElementBlock("div", _hoisted_306, [
                                         (_openBlock(true), _createElementBlock(_Fragment, null, _renderList((r.photos), (pic, index) => {
                                           return (_openBlock(), _createElementBlock("img", {
                                             class: "photo",
@@ -2957,7 +3028,7 @@ return function render(_ctx, _cache) {
                                             onClick: tap,
                                             role: "button",
                                             tabindex: "0"
-                                          }, null, 8 /* PROPS */, _hoisted_306))
+                                          }, null, 8 /* PROPS */, _hoisted_307))
                                         }), 256 /* UNKEYED_FRAGMENT */))
                                       ]))
                                     : _createCommentVNode("v-if", true)
@@ -2966,19 +3037,19 @@ return function render(_ctx, _cache) {
                             ]))
                           : _createCommentVNode("v-if", true),
                         (popup=='review')
-                          ? (_openBlock(), _createElementBlock("div", _hoisted_307, [
-                              _createElementVNode("div", _hoisted_308, [
+                          ? (_openBlock(), _createElementBlock("div", _hoisted_308, [
+                              _createElementVNode("div", _hoisted_309, [
                                 _createElementVNode("img", {
                                   class: "thumb",
                                   mode: "aspectFill",
                                   src: img(detail.pic)
-                                }, null, 8 /* PROPS */, _hoisted_309),
-                                _createElementVNode("div", _hoisted_310, [
-                                  _createElementVNode("div", _hoisted_311, _toDisplayString(detail.name), 1 /* TEXT */),
-                                  _createElementVNode("div", _hoisted_312, _toDisplayString(names[seat]) + " 的评价", 1 /* TEXT */)
+                                }, null, 8 /* PROPS */, _hoisted_310),
+                                _createElementVNode("div", _hoisted_311, [
+                                  _createElementVNode("div", _hoisted_312, _toDisplayString(detail.name), 1 /* TEXT */),
+                                  _createElementVNode("div", _hoisted_313, _toDisplayString(ordered.key?ordered.dateLabel+slots[ordered.slot]+' · ':'') + _toDisplayString(names[seat]) + " 的评价", 1 /* TEXT */)
                                 ])
                               ]),
-                              _createElementVNode("div", _hoisted_313, [
+                              _createElementVNode("div", _hoisted_314, [
                                 (_openBlock(true), _createElementBlock(_Fragment, null, _renderList((starList), (item, index) => {
                                   return (_openBlock(), _createElementBlock("div", {
                                     class: "rate-hit center",
@@ -2991,10 +3062,10 @@ return function render(_ctx, _cache) {
                                     _createElementVNode("img", {
                                       class: "big-star",
                                       src: img('/img/'+(star>=item?'star':'empty')+'.png')
-                                    }, null, 8 /* PROPS */, _hoisted_315)
-                                  ], 8 /* PROPS */, _hoisted_314))
+                                    }, null, 8 /* PROPS */, _hoisted_316)
+                                  ], 8 /* PROPS */, _hoisted_315))
                                 }), 256 /* UNKEYED_FRAGMENT */)),
-                                _createElementVNode("span", _hoisted_316, _toDisplayString(starsHint[star]), 1 /* TEXT */)
+                                _createElementVNode("span", _hoisted_317, _toDisplayString(starsHint[star]), 1 /* TEXT */)
                               ]),
                               _createElementVNode("textarea", {
                                 class: "input text-input",
@@ -3004,10 +3075,10 @@ return function render(_ctx, _cache) {
                                 autocomplete: "off",
                                 "data-field": "rtext",
                                 placeholder: "好吃在哪里？下次想试试什么做法？"
-                              }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_317),
-                              _createElementVNode("div", _hoisted_318, [
+                              }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_318),
+                              _createElementVNode("div", _hoisted_319, [
                                 (_openBlock(true), _createElementBlock(_Fragment, null, _renderList((reviewDraft), (item, index) => {
-                                  return (_openBlock(), _createElementBlock("div", _hoisted_319, [
+                                  return (_openBlock(), _createElementBlock("div", _hoisted_320, [
                                     _createElementVNode("img", {
                                       class: "photo",
                                       mode: "aspectFill",
@@ -3017,7 +3088,7 @@ return function render(_ctx, _cache) {
                                       onClick: tap,
                                       role: "button",
                                       tabindex: "0"
-                                    }, null, 8 /* PROPS */, _hoisted_320),
+                                    }, null, 8 /* PROPS */, _hoisted_321),
                                     _createElementVNode("div", {
                                       class: "remove-photo center",
                                       "data-v": index,
@@ -3029,8 +3100,8 @@ return function render(_ctx, _cache) {
                                       _createElementVNode("img", {
                                         class: "small",
                                         src: img('/img/x.png')
-                                      }, null, 8 /* PROPS */, _hoisted_322)
-                                    ], 8 /* PROPS */, _hoisted_321)
+                                      }, null, 8 /* PROPS */, _hoisted_323)
+                                    ], 8 /* PROPS */, _hoisted_322)
                                   ]))
                                 }), 256 /* UNKEYED_FRAGMENT */)),
                                 (!reviewDraft.length)
@@ -3046,9 +3117,9 @@ return function render(_ctx, _cache) {
                                       _createElementVNode("img", {
                                         class: "icon",
                                         src: img('/img/camera.png')
-                                      }, null, 8 /* PROPS */, _hoisted_324),
+                                      }, null, 8 /* PROPS */, _hoisted_325),
                                       _cache[55] || (_cache[55] = _createElementVNode("div", null, "示例配图", -1 /* CACHED */))
-                                    ], 8 /* PROPS */, _hoisted_323))
+                                    ], 8 /* PROPS */, _hoisted_324))
                                   : _createCommentVNode("v-if", true)
                               ]),
                               _createElementVNode("div", {
@@ -3057,7 +3128,7 @@ return function render(_ctx, _cache) {
                                 role: "button",
                                 tabindex: "0",
                                 "data-act": "publish"
-                              }, _toDisplayString(reviewId?'保存修改':'保存评价'), 9 /* TEXT, PROPS */, _hoisted_325),
+                              }, _toDisplayString(reviewId?'保存修改':'保存评价'), 9 /* TEXT, PROPS */, _hoisted_326),
                               reviewId
                                 ? (_openBlock(), _createElementBlock("div", {
                                     key: 0,
@@ -3067,12 +3138,12 @@ return function render(_ctx, _cache) {
                                     onClick: tap,
                                     role: "button",
                                     tabindex: "0"
-                                  }, "删除评价", 8 /* PROPS */, _hoisted_326))
+                                  }, "删除评价", 8 /* PROPS */, _hoisted_327))
                                 : _createCommentVNode("v-if", true)
                             ]))
                           : _createCommentVNode("v-if", true),
                         (popup=='pick')
-                          ? (_openBlock(), _createElementBlock("div", _hoisted_327, [
+                          ? (_openBlock(), _createElementBlock("div", _hoisted_328, [
                               (_openBlock(true), _createElementBlock(_Fragment, null, _renderList((reviewMenu), (item, index) => {
                                 return (_openBlock(), _createElementBlock("div", {
                                   class: "food-line row",
@@ -3088,27 +3159,27 @@ return function render(_ctx, _cache) {
                                     loading: "lazy",
                                     decoding: "async",
                                     src: img(item.pic)
-                                  }, null, 8 /* PROPS */, _hoisted_329),
-                                  _createElementVNode("div", _hoisted_330, _toDisplayString(item.name), 1 /* TEXT */),
-                                  _cache[56] || (_cache[56] = _createElementVNode("span", { class: "muted" }, "写评价", -1 /* CACHED */)),
+                                  }, null, 8 /* PROPS */, _hoisted_330),
+                                  _createElementVNode("div", _hoisted_331, _toDisplayString(item.name), 1 /* TEXT */),
+                                  _createElementVNode("span", _hoisted_332, _toDisplayString(item.reviewed?'已评价 · 修改':'写评价'), 1 /* TEXT */),
                                   _createElementVNode("img", {
                                     class: "small",
                                     src: img('/img/right.png')
-                                  }, null, 8 /* PROPS */, _hoisted_331)
-                                ], 8 /* PROPS */, _hoisted_328))
+                                  }, null, 8 /* PROPS */, _hoisted_333)
+                                ], 8 /* PROPS */, _hoisted_329))
                               }), 256 /* UNKEYED_FRAGMENT */)),
                               (!menu.length)
-                                ? (_openBlock(), _createElementBlock("div", _hoisted_332, "先添加一道菜吧"))
+                                ? (_openBlock(), _createElementBlock("div", _hoisted_334, "先添加一道菜吧"))
                                 : _createCommentVNode("v-if", true)
                             ]))
                           : _createCommentVNode("v-if", true),
                         (popup=='names')
-                          ? (_openBlock(), _createElementBlock("div", _hoisted_333, [
-                              _createElementVNode("div", _hoisted_334, [
+                          ? (_openBlock(), _createElementBlock("div", _hoisted_335, [
+                              _createElementVNode("div", _hoisted_336, [
                                 _createElementVNode("img", {
                                   class: "ava",
                                   src: img('/img/p0.jpg')
-                                }, null, 8 /* PROPS */, _hoisted_335),
+                                }, null, 8 /* PROPS */, _hoisted_337),
                                 _createElementVNode("input", {
                                   class: "input fill",
                                   autocomplete: "off",
@@ -3117,13 +3188,13 @@ return function render(_ctx, _cache) {
                                   value: form.p0,
                                   maxlength: "6",
                                   placeholder: "第一位的昵称"
-                                }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_336)
+                                }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_338)
                               ]),
-                              _createElementVNode("div", _hoisted_337, [
+                              _createElementVNode("div", _hoisted_339, [
                                 _createElementVNode("img", {
                                   class: "ava",
                                   src: img('/img/p1.jpg')
-                                }, null, 8 /* PROPS */, _hoisted_338),
+                                }, null, 8 /* PROPS */, _hoisted_340),
                                 _createElementVNode("input", {
                                   class: "input fill",
                                   autocomplete: "off",
@@ -3132,7 +3203,7 @@ return function render(_ctx, _cache) {
                                   value: form.p1,
                                   maxlength: "6",
                                   placeholder: "第二位的昵称"
-                                }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_339)
+                                }, null, 40 /* PROPS, NEED_HYDRATION */, _hoisted_341)
                               ]),
                               _createElementVNode("div", {
                                 class: "primary center",
@@ -3140,185 +3211,214 @@ return function render(_ctx, _cache) {
                                 role: "button",
                                 tabindex: "0",
                                 "data-act": "saveNames"
-                              }, "保存昵称", 8 /* PROPS */, _hoisted_340)
+                              }, "保存昵称", 8 /* PROPS */, _hoisted_342)
                             ]))
                           : _createCommentVNode("v-if", true),
                         (popup=='connect')
-                          ? (_openBlock(), _createElementBlock("div", _hoisted_341, [
-                              _createElementVNode("div", _hoisted_342, [
+                          ? (_openBlock(), _createElementBlock("div", _hoisted_343, [
+                              _createElementVNode("div", _hoisted_344, [
                                 _createElementVNode("img", {
                                   class: "ava",
                                   src: img('/img/p0.jpg')
-                                }, null, 8 /* PROPS */, _hoisted_343),
+                                }, null, 8 /* PROPS */, _hoisted_345),
                                 _createElementVNode("img", {
                                   class: "icon",
                                   src: img('/img/hearted.png')
-                                }, null, 8 /* PROPS */, _hoisted_344),
+                                }, null, 8 /* PROPS */, _hoisted_346),
                                 _createElementVNode("img", {
                                   class: "ava",
                                   src: img('/img/p1.jpg')
-                                }, null, 8 /* PROPS */, _hoisted_345)
+                                }, null, 8 /* PROPS */, _hoisted_347)
                               ]),
-                              _cache[57] || (_cache[57] = _createStaticVNode("<div class=\"name\">单机演示版</div><div class=\"explain\">点「我们」里的头像，就能轮流选菜、收藏和写评价。</div><div class=\"explain\">本页用虚构人物和示例记录演示点菜。刷新后还原，两个手机之间不会同步。配图来自内置插画，请勿填写真实个人信息。</div><div class=\"explain\">选两道未改过的内置菜，点「选好了」生成菜单卡。可选的二维码只通往公开体验页，不会同步点菜记录。</div><div class=\"explain\">在「饭桌」点「吃完了」后才会计入次数，接着可以给菜品打星、写评价。厨房与菜品插画由 AI 生成。</div>", 5)),
+                              _cache[56] || (_cache[56] = _createStaticVNode("<div class=\"name\">单机演示版</div><div class=\"explain\">点「我们」里的头像，就能轮流选菜、收藏和写评价。</div><div class=\"explain\">本页用虚构人物和示例记录演示点菜。刷新后还原，两个手机之间不会同步。配图来自内置插画，请勿填写真实个人信息。</div><div class=\"explain\">选两道未改过的内置菜，点「选好了」生成菜单卡。可选的二维码只通往公开体验页，不会同步点菜记录。</div><div class=\"explain\">在「饭桌」点「吃完了」后才会计入次数，接着可以给菜品打星、写评价。厨房与菜品插画由 AI 生成。</div>", 5)),
                               _createElementVNode("div", {
                                 class: "primary center",
                                 onClick: tap,
                                 role: "button",
                                 tabindex: "0",
                                 "data-act": "close"
-                              }, "知道啦", 8 /* PROPS */, _hoisted_346)
+                              }, "知道啦", 8 /* PROPS */, _hoisted_348)
                             ]))
                           : _createCommentVNode("v-if", true),
                         (popup=='finish')
-                          ? (_openBlock(), _createElementBlock("div", _hoisted_347, [
+                          ? (_openBlock(), _createElementBlock("div", _hoisted_349, [
                               _createElementVNode("img", {
                                 class: "ask-pic",
                                 src: img('/img/mascot.png')
-                              }, null, 8 /* PROPS */, _hoisted_348),
-                              _cache[58] || (_cache[58] = _createElementVNode("div", { class: "confirm-copy" }, "确认后，这顿里的每道菜都会记为吃过 1 次，还可以给大厨写评价。", -1 /* CACHED */)),
-                              _createElementVNode("div", _hoisted_349, [
+                              }, null, 8 /* PROPS */, _hoisted_350),
+                              finishChanged
+                                ? (_openBlock(), _createElementBlock(_Fragment, { key: 0 }, [
+                                    (ordered.items.length)
+                                      ? (_openBlock(), _createElementBlock("div", _hoisted_351, "这顿有未保存的修改。确认后会保存新菜单，下面每道菜都记为吃过 1 次。"))
+                                      : (_openBlock(), _createElementBlock("div", _hoisted_352, "你移除了所有菜品，先选好菜再记餐吧。")),
+                                    (ordered.items.length)
+                                      ? (_openBlock(), _createElementBlock("div", _hoisted_353, [
+                                          _createElementVNode("div", null, _toDisplayString(ordered.dateLabel) + _toDisplayString(slots[ordered.slot]) + " · " + _toDisplayString(ordered.chef), 1 /* TEXT */),
+                                          (_openBlock(true), _createElementBlock(_Fragment, null, _renderList((ordered.items), (item, index) => {
+                                            return (_openBlock(), _createElementBlock("span", null, _toDisplayString(index?'、':'') + _toDisplayString(item.name), 1 /* TEXT */))
+                                          }), 256 /* UNKEYED_FRAGMENT */)),
+                                          (ordered.note)
+                                            ? (_openBlock(), _createElementBlock("div", _hoisted_354, _toDisplayString(ordered.note), 1 /* TEXT */))
+                                            : _createCommentVNode("v-if", true)
+                                        ]))
+                                      : _createCommentVNode("v-if", true)
+                                  ], 64 /* STABLE_FRAGMENT */))
+                                : (_openBlock(), _createElementBlock("div", _hoisted_355, "确认后，这顿里的每道菜都会记为吃过 1 次，还可以给大厨写评价。")),
+                              _createElementVNode("div", _hoisted_356, [
                                 _createElementVNode("div", {
                                   class: "minor center",
                                   onClick: tap,
                                   role: "button",
                                   tabindex: "0",
                                   "data-act": "close"
-                                }, "再想想", 8 /* PROPS */, _hoisted_350),
-                                _createElementVNode("div", {
-                                  class: "primary center",
-                                  onClick: tap,
-                                  role: "button",
-                                  tabindex: "0",
-                                  "data-act": "finish"
-                                }, "吃完了", 8 /* PROPS */, _hoisted_351)
+                                }, "再想想", 8 /* PROPS */, _hoisted_357),
+                                (finishChanged && !ordered.items.length)
+                                  ? (_openBlock(), _createElementBlock("div", {
+                                      key: 0,
+                                      class: "primary center",
+                                      onClick: tap,
+                                      role: "button",
+                                      tabindex: "0",
+                                      "data-act": "plan",
+                                      "data-v": ordered.date,
+                                      "data-extra": ordered.slot
+                                    }, "继续选菜", 8 /* PROPS */, _hoisted_358))
+                                  : (_openBlock(), _createElementBlock("div", {
+                                      key: 1,
+                                      class: "primary center",
+                                      onClick: tap,
+                                      role: "button",
+                                      tabindex: "0",
+                                      "data-act": "finish"
+                                    }, _toDisplayString(finishChanged?'保存并记餐':'吃完了'), 9 /* TEXT, PROPS */, _hoisted_359))
                               ])
                             ]))
                           : _createCommentVNode("v-if", true),
                         (popup=='discard')
-                          ? (_openBlock(), _createElementBlock("div", _hoisted_352, [
+                          ? (_openBlock(), _createElementBlock("div", _hoisted_360, [
                               _createElementVNode("img", {
                                 class: "ask-pic",
                                 src: img('/img/mascot.png')
-                              }, null, 8 /* PROPS */, _hoisted_353),
-                              _cache[59] || (_cache[59] = _createElementVNode("div", { class: "confirm-copy" }, "这顿饭会从待开饭列表中移除，吃过的次数不变。", -1 /* CACHED */)),
-                              _createElementVNode("div", _hoisted_354, [
+                              }, null, 8 /* PROPS */, _hoisted_361),
+                              _cache[57] || (_cache[57] = _createElementVNode("div", { class: "confirm-copy" }, "这顿饭会从待开饭列表中移除，吃过的次数不变。", -1 /* CACHED */)),
+                              _createElementVNode("div", _hoisted_362, [
                                 _createElementVNode("div", {
                                   class: "minor center",
                                   onClick: tap,
                                   role: "button",
                                   tabindex: "0",
                                   "data-act": "close"
-                                }, "再想想", 8 /* PROPS */, _hoisted_355),
+                                }, "再想想", 8 /* PROPS */, _hoisted_363),
                                 _createElementVNode("div", {
                                   class: "primary center",
                                   onClick: tap,
                                   role: "button",
                                   tabindex: "0",
                                   "data-act": "discard"
-                                }, "取消安排", 8 /* PROPS */, _hoisted_356)
+                                }, "取消安排", 8 /* PROPS */, _hoisted_364)
                               ])
                             ]))
                           : _createCommentVNode("v-if", true),
                         (popup=='clean')
-                          ? (_openBlock(), _createElementBlock("div", _hoisted_357, [
+                          ? (_openBlock(), _createElementBlock("div", _hoisted_365, [
                               _createElementVNode("img", {
                                 class: "ask-pic",
                                 src: img('/img/mascot.png')
-                              }, null, 8 /* PROPS */, _hoisted_358),
-                              _cache[60] || (_cache[60] = _createElementVNode("div", { class: "confirm-copy" }, "只清除内置的示例餐次和评价。保留菜谱、收藏和你们自己的记录。", -1 /* CACHED */)),
-                              _createElementVNode("div", _hoisted_359, [
+                              }, null, 8 /* PROPS */, _hoisted_366),
+                              _cache[58] || (_cache[58] = _createElementVNode("div", { class: "confirm-copy" }, "只清除内置的示例餐次和评价。你们的菜谱、收藏、点菜草稿和记录都会保留。", -1 /* CACHED */)),
+                              _createElementVNode("div", _hoisted_367, [
                                 _createElementVNode("div", {
                                   class: "minor center",
                                   onClick: tap,
                                   role: "button",
                                   tabindex: "0",
                                   "data-act": "close"
-                                }, "再想想", 8 /* PROPS */, _hoisted_360),
+                                }, "再想想", 8 /* PROPS */, _hoisted_368),
                                 _createElementVNode("div", {
                                   class: "primary center",
                                   onClick: tap,
                                   role: "button",
                                   tabindex: "0",
                                   "data-act": "clean"
-                                }, "清除示例", 8 /* PROPS */, _hoisted_361)
+                                }, "清除示例", 8 /* PROPS */, _hoisted_369)
                               ])
                             ]))
                           : _createCommentVNode("v-if", true),
                         (popup=='remove')
-                          ? (_openBlock(), _createElementBlock("div", _hoisted_362, [
+                          ? (_openBlock(), _createElementBlock("div", _hoisted_370, [
                               _createElementVNode("img", {
                                 class: "ask-pic",
                                 src: img('/img/mascot.png')
-                              }, null, 8 /* PROPS */, _hoisted_363),
-                              _cache[61] || (_cache[61] = _createElementVNode("div", { class: "confirm-copy" }, "移除后将从菜谱和收藏中消失。有饭桌或评价记录的菜会保留。", -1 /* CACHED */)),
-                              _createElementVNode("div", _hoisted_364, [
+                              }, null, 8 /* PROPS */, _hoisted_371),
+                              _cache[59] || (_cache[59] = _createElementVNode("div", { class: "confirm-copy" }, "移除后将从菜谱和收藏中消失。有饭桌或评价记录的菜会保留。", -1 /* CACHED */)),
+                              _createElementVNode("div", _hoisted_372, [
                                 _createElementVNode("div", {
                                   class: "minor center",
                                   onClick: tap,
                                   role: "button",
                                   tabindex: "0",
                                   "data-act": "back"
-                                }, "再想想", 8 /* PROPS */, _hoisted_365),
+                                }, "再想想", 8 /* PROPS */, _hoisted_373),
                                 _createElementVNode("div", {
                                   class: "primary center",
                                   onClick: tap,
                                   role: "button",
                                   tabindex: "0",
                                   "data-act": "remove"
-                                }, "确认移除", 8 /* PROPS */, _hoisted_366)
+                                }, "确认移除", 8 /* PROPS */, _hoisted_374)
                               ])
                             ]))
                           : _createCommentVNode("v-if", true),
                         (popup=='dropReview')
-                          ? (_openBlock(), _createElementBlock("div", _hoisted_367, [
+                          ? (_openBlock(), _createElementBlock("div", _hoisted_375, [
                               _createElementVNode("img", {
                                 class: "ask-pic",
                                 src: img('/img/mascot.png')
-                              }, null, 8 /* PROPS */, _hoisted_368),
-                              _cache[62] || (_cache[62] = _createElementVNode("div", { class: "confirm-copy" }, "删除后，菜品的平均分会重新计算。", -1 /* CACHED */)),
-                              _createElementVNode("div", _hoisted_369, [
+                              }, null, 8 /* PROPS */, _hoisted_376),
+                              _cache[60] || (_cache[60] = _createElementVNode("div", { class: "confirm-copy" }, "删除后，菜品的平均分会重新计算。", -1 /* CACHED */)),
+                              _createElementVNode("div", _hoisted_377, [
                                 _createElementVNode("div", {
                                   class: "minor center",
                                   onClick: tap,
                                   role: "button",
                                   tabindex: "0",
                                   "data-act": "close"
-                                }, "再想想", 8 /* PROPS */, _hoisted_370),
+                                }, "再想想", 8 /* PROPS */, _hoisted_378),
                                 _createElementVNode("div", {
                                   class: "primary center",
                                   onClick: tap,
                                   role: "button",
                                   tabindex: "0",
                                   "data-act": "deleteReview"
-                                }, "删除评价", 8 /* PROPS */, _hoisted_371)
+                                }, "删除评价", 8 /* PROPS */, _hoisted_379)
                               ])
                             ]))
                           : _createCommentVNode("v-if", true),
                         (popup=='done')
-                          ? (_openBlock(), _createElementBlock("div", _hoisted_372, [
-                              _cache[63] || (_cache[63] = _createElementVNode("div", { class: "explain" }, "这顿已经记过次数了。你可以到饭桌查看记录，或为下一餐选菜。", -1 /* CACHED */)),
-                              _createElementVNode("div", _hoisted_373, [
+                          ? (_openBlock(), _createElementBlock("div", _hoisted_380, [
+                              _cache[61] || (_cache[61] = _createElementVNode("div", { class: "explain" }, "这顿已经记过次数了。你可以到饭桌查看记录，或为下一餐选菜。", -1 /* CACHED */)),
+                              _createElementVNode("div", _hoisted_381, [
                                 _createElementVNode("div", {
                                   class: "minor center",
                                   onClick: tap,
                                   role: "button",
                                   tabindex: "0",
                                   "data-act": "new"
-                                }, "下一餐", 8 /* PROPS */, _hoisted_374),
+                                }, "下一餐", 8 /* PROPS */, _hoisted_382),
                                 _createElementVNode("div", {
                                   class: "primary center",
                                   onClick: tap,
                                   role: "button",
                                   tabindex: "0",
                                   "data-act": "history"
-                                }, "查看饭桌", 8 /* PROPS */, _hoisted_375)
+                                }, "查看饭桌", 8 /* PROPS */, _hoisted_383)
                               ])
                             ]))
                           : _createCommentVNode("v-if", true)
                       ])
                     ])
-                  ], 8 /* PROPS */, _hoisted_231)
-                ], 8 /* PROPS */, _hoisted_230))
+                  ], 8 /* PROPS */, _hoisted_232)
+                ], 8 /* PROPS */, _hoisted_231))
               : _createCommentVNode("v-if", true),
           viewPhoto
             ? (_openBlock(), _createElementBlock("div", {
@@ -3333,11 +3433,11 @@ return function render(_ctx, _cache) {
                   mode: "aspectFit",
                   class: "zoom-pic",
                   src: img(viewPhoto)
-                }, null, 8 /* PROPS */, _hoisted_377)
-              ], 8 /* PROPS */, _hoisted_376))
+                }, null, 8 /* PROPS */, _hoisted_385)
+              ], 8 /* PROPS */, _hoisted_384))
             : _createCommentVNode("v-if", true),
           (toast || busy)
-            ? (_openBlock(), _createElementBlock("div", _hoisted_378, _toDisplayString(toast||'稍等一下…'), 1 /* TEXT */))
+            ? (_openBlock(), _createElementBlock("div", _hoisted_386, _toDisplayString(toast||'稍等一下…'), 1 /* TEXT */))
             : _createCommentVNode("v-if", true)
         ], 2 /* CLASS */))
       : _createCommentVNode("v-if", true)

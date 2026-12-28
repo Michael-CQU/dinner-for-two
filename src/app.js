@@ -13,7 +13,7 @@ function init() {
   return {
     tab:0, date:M.day(),slot:new Date().getHours()<14?0:1, cat:0, sort:0, search:false, query:'',
     popup:'', board:0, rank:0, detailId:'', reviewId:'', editId:'', form:{}, note:'',cook:2,
-    orderKey:'',viewPhoto:'',returnTo:'',choice:[],star:5,rtext:'',rphotos:[], selected:'', jump:0
+    orderKey:'',viewPhoto:'',returnTo:'',choice:[],star:5,rtext:'',rphotos:[],jump:0
   }
 }
 const page = {
@@ -40,14 +40,20 @@ const page = {
     this.setData({toast})
     this.timer=setTimeout(()=>this.setData({toast:''}),2200)
   },
-  draft() {
-    const key=this.s.date+'-'+this.s.slot
+  draft(key=this.s.date+'-'+this.s.slot) {
     const m=this.db.meals.find(o=>o.key===key)
     // 草稿仅存在当前页面。
     if(!this.drafts[key])this.drafts[key]={ids:(m&&m.ids||[]).slice(),cook:m?m.cook:2,note:m?m.note:''}
     const draft=this.drafts[key]
     draft.ids=draft.ids.filter(id=>this.db.menu.some(d=>d.id===id))
     return {key,m,draft}
+  },
+  // 饭桌可能在确认另一餐，始终按目标餐次查草稿。
+  changesFor(meal){
+    if(meal.done||!this.drafts[meal.key])return
+    const {ids,cook,note}=this.draft(meal.key).draft
+    if(cook===meal.cook&&safe(note)===meal.note&&ids.length===meal.ids.length&&ids.every((id,i)=>id===meal.ids[i]))return
+    return {ids:ids.slice(),cook,note:safe(note)}
   },
   changePicks(ids,after){
     this.draft().draft.ids=ids
@@ -69,24 +75,39 @@ const page = {
     if(s.sort===3)list.sort((a,b)=>b.count-a.count)
     const rankList=s.rank===1 ? menu.filter(d=>d.count>0).sort((a,b)=>b.count-a.count||b.score-a.score)
       :menu.filter(d=>d.rated).sort((a,b)=>b.score-a.score||b.rated-a.rated||b.count-a.count)
-    const reviewItems=db.reviews.map(r=>Object.assign({},r,{dishName:lookup[r.dish]&&lookup[r.dish].name,author:db.names[r.by],dateLabel:format(r.date),mine:this.seat===r.by&&!r.demo}))
+    const reviewItems=db.reviews.map(r=>{
+      const meal=r.mealKey&&db.meals.find(m=>m.key===r.mealKey)
+      const dateLabel=meal?format(meal.date)+' · '+slots[meal.slot]:format(r.date)
+      return Object.assign({},r,{dishName:lookup[r.dish]&&lookup[r.dish].name,author:db.names[r.by],dateLabel,mine:this.seat===r.by&&!r.demo})
+    })
     const done=db.meals.filter(o=>o.done).length
-    const current=db.meals.filter(o=>o.done===!!s.board).sort((a,b)=>(s.board?-1:1)*a.key.localeCompare(b.key))
-      .map(o=>Object.assign({},o,{dateLabel:M.label(o.date),md:format(o.date),canFinish:o.date<=M.day(),items:dishes(o.ids),chef:o.cook===2?'一起做':db.names[o.cook]+'下厨'}))
+    const presentMeal=meal=>{
+      const changes=this.changesFor(meal)
+      const o=Object.assign({},meal,changes)
+      return Object.assign(o,{changed:!!changes,dateLabel:M.label(o.date),md:format(o.date),canFinish:o.date<=M.day(),items:dishes(o.ids),chef:o.cook===2?'一起做':db.names[o.cook]+'下厨'})
+    }
+    const current=db.meals.filter(o=>o.done===!!s.board).sort((a,b)=>(s.board?-1:1)*a.key.localeCompare(b.key)).map(presentMeal)
     const detail=lookup[s.detailId]||{}
     const reviews=s.popup==='detail'?reviewItems.filter(r=>r.dish===detail.id):s.tab===2&&s.rank===2?reviewItems:[]
-    const ordered=db.meals.find(o=>o.key===s.orderKey)
-    const title=s.popup==='editor'&&s.editId?'编辑菜品':titles[s.popup]||''
+    const target=db.meals.find(o=>o.key===s.orderKey)
+    const ordered=target&&presentMeal(target)
+    const finishChanged=s.popup==='finish'&&!!ordered&&ordered.changed
+    const reviewMenu=s.popup==='pick'?(ordered?ordered.items:menu).map(d=>
+      Object.assign({},d,{reviewed:!!this.myReview(d.id,this.reviewKey(d.id))})):[]
+    let title=titles[s.popup]||''
+    if(s.popup==='editor'&&s.editId)title='编辑菜品'
+    if(s.popup==='review'&&s.reviewId)title='修改评价'
+    if(finishChanged)title=ordered.ids.length?'保存修改并记餐？':'这顿还没有菜'
     this.setData(Object.assign({},s,{
       canExport:canMakeCard(s.popup==='random'?s.choice:draft.ids,lookup),
       title,menu,list,rankList,detail,reviews,loaded:true,days:M.days(),dateLabel:M.label(s.date),
       boardList:current, planCount:db.meals.length-done,doneCount:done,reviewCount:db.reviews.length,
       hasDemo:db.meals.some(o=>o.demo)||db.reviews.some(r=>r.demo), dishCount:menu.length,
       names:db.names,seat:this.seat,
-      meal:m||{},mealItems:ordered?dishes(ordered.ids):[],cart:dishes(draft.ids),cartSize:draft.ids.length,
+      meal:m||{},ordered:ordered||{},finishChanged,cart:dishes(draft.ids),cartSize:draft.ids.length,
       cook:draft.cook,note:draft.note,cooks:db.names.concat(['一起做']),dateKey:key,randomItems:dishes(s.choice),
       header:['', '我们的饭桌','美味评价榜','两人小灶'][s.tab],
-      reviewMenu:s.selected&&ordered?dishes(ordered.ids):menu,
+      reviewMenu,detailReviewed:s.popup==='detail'&&!!this.myReview(detail.id,this.reviewKey(detail.id)),
       categoryLabel:s.search?'搜索结果':s.cat===0?'全部菜品':s.cat===1?'我的收藏':M.categories[s.cat],
       pending:db.meals.filter(o=>!o.done).length, reviewDraft:s.rphotos, mealLabel:M.label(s.date)+' · '+slots[s.slot],
       editPic:s.form.photo||s.form.pic||'/img/mascot.png'
@@ -105,7 +126,7 @@ const page = {
     if(this.s.popup==='remove')return this.open('editor')
     this.close()
   },
-  close(){this.s.popup='';this.s.viewPhoto='';this.s.returnTo='';this.draw()},
+  close(){this.s.popup='';this.s.viewPhoto='';this.s.returnTo='';this.s.orderKey='';this.draw()},
   refreshList(){
     this.s.jump=this.s.jump===0?0.1:0
     this.draw()
@@ -123,9 +144,24 @@ const page = {
     this.s.choice=b?[a.id,b.id]:[a.id]
     this.open('random')
   },
+  // 从饭桌进入时指定餐次。其他入口优先关联最近吃过的这道菜，没吃过则单独评价。
+  reviewKey(dish){
+    let latest=''
+    for(const meal of this.db.meals){
+      if(!meal.done||!meal.ids.includes(dish))continue
+      if(meal.key===this.s.orderKey)return meal.key
+      if(!meal.demo&&meal.key>latest)latest=meal.key
+    }
+    return latest
+  },
+  myReview(dish,mealKey){
+    return this.db.reviews.find(r=>!r.demo&&r.by===this.seat&&r.dish===dish&&(r.mealKey||'')===mealKey)
+  },
   review(dish,id){
-    const r=id&&this.db.reviews.find(x=>x.id===id&&x.by===this.seat&&!x.demo)
-    Object.assign(this.s,{detailId:dish,reviewId:r?r.id:'',rphotos:r?r.photos.slice():[],rtext:r?r.text:'',star:r?r.stars:5})
+    const mealKey=this.reviewKey(dish)
+    const r=id?this.db.reviews.find(x=>x.id===id&&x.dish===dish&&x.by===this.seat&&!x.demo):this.myReview(dish,mealKey)
+    if(id&&!r)return this.say('这条评价无法修改')
+    Object.assign(this.s,{orderKey:r?r.mealKey||'':mealKey,detailId:dish,reviewId:r?r.id:'',rphotos:r?r.photos.slice():[],rtext:r?r.text:'',star:r?r.stars:5})
     this.open('review')
   },
   addPhoto(target){
@@ -153,7 +189,7 @@ const page = {
       }
       case 'back':return this.back()
       case 'tab':
-        Object.assign(s,{tab:+v,popup:'',search:false,query:'',selected:'',returnTo:''})
+        Object.assign(s,{tab:+v,popup:'',search:false,query:'',orderKey:'',returnTo:''})
         break
       case 'close':return this.close()
       case 'open':return this.open(val)
@@ -170,7 +206,7 @@ const page = {
       case 'toggle':
         if(m&&m.done)return this.open('done')
         return this.changePicks(draft.ids.includes(val)?draft.ids.filter(x=>x!==val):draft.ids.concat([val]),()=>{if(s.popup==='detail')s.popup=''})
-      case 'detail':s.detailId=val;s.returnTo='';return this.open('detail')
+      case 'detail':s.detailId=val;s.orderKey=extra||'';s.returnTo='';return this.open('detail')
       case 'basket':
         if(m&&m.done){s.tab=1;s.board=1;s.popup='';break}
         if(!draft.ids.length&&!m)return this.roll()
@@ -202,16 +238,18 @@ const page = {
       case 'finish':{
         const meal=db.meals.find(o=>o.key===s.orderKey)
         if(!meal||meal.done||meal.date>M.day())return this.say('这顿暂时无法完成')
+        const changes=this.changesFor(meal)
+        if(!(changes||meal).ids.length)return this.say('请先选菜')
         return this.save(next=>{
-          next.meals.find(o=>o.key===s.orderKey).done=true
-        },()=>{delete this.drafts[s.orderKey];s.board=1;s.popup='pick';s.selected=s.orderKey},'已记入吃过的次数')
+          Object.assign(next.meals.find(o=>o.key===meal.key),changes,{done:true})
+        },()=>{delete this.drafts[meal.key];s.board=1;s.popup='pick'},'已记入吃过的次数')
       }
       case 'askDiscard':s.orderKey=val||key;return this.open('discard')
       case 'discard':
         return this.save(next=>{next.meals=next.meals.filter(o=>o.key!==s.orderKey||o.done)},
           ()=>{delete this.drafts[s.orderKey];s.popup=''},'已取消安排')
       case 'rank':s.rank=+v;break
-      case 'pick':s.orderKey=v?val:'';s.selected=s.orderKey;return this.open('pick')
+      case 'pick':s.orderKey=v?val:'';return this.open('pick')
       case 'review':return this.review(val,extra)
       case 'rate':s.star=+v;break
       case 'photo':return this.addPhoto(val)
@@ -220,7 +258,8 @@ const page = {
       case 'unzoom':s.viewPhoto='';break
       case 'publish':{
         if(!safe(s.rtext)&&!s.rphotos.length)return this.say('写两句或添一张示例图吧')
-        const r={id:s.reviewId||M.id(),dish:s.detailId,date:M.day(),by:seat,text:safe(s.rtext),stars:s.star,photos:s.rphotos.slice()}
+        const existing=this.myReview(s.detailId,s.orderKey)
+        const r={id:existing?existing.id:M.id(),mealKey:s.orderKey,dish:s.detailId,date:M.day(),by:seat,text:safe(s.rtext),stars:s.star,photos:s.rphotos.slice()}
         return this.save(next=>{next.reviews=[r].concat(next.reviews.filter(x=>x.id!==r.id))},
           ()=>{s.popup='detail'},'评价已保存')
       }
@@ -256,7 +295,10 @@ const page = {
         if(!aliases[0]||!aliases[1]||aliases[0]===aliases[1])return this.say('请填写两个不同的昵称')
         return this.save(next=>{next.names=aliases},()=>{s.popup=''},'昵称已保存')
       }
-      case 'clean':return this.save(stripSamples,()=>{s.popup='';this.drafts={}},'已清除示例餐次和评价')
+      case 'clean':return this.save(stripSamples,()=>{
+        for(const meal of db.meals)if(meal.demo)delete this.drafts[meal.key]
+        s.popup='';s.orderKey=''
+      },'已清除示例餐次和评价')
     }
     this.draw()
   }
